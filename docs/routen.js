@@ -1,6 +1,6 @@
 /**
  * routen.js – gleiche Routen erkennen und vergleichen (Rangliste)
- * Version: 0.16.1 (2026-11-29)
+ * Version: 0.16.2 (2026-11-29)
  *
  * Idee (Christof 2026-11-19): Läufe oder Radfahrten auf immer derselben Strecke (z. B. der
  * Arbeitsweg) zusammenfassen und die Zeiten vergleichen, wie Segmente bei Strava, aber für
@@ -19,6 +19,9 @@
  * zählt nicht, damit der Vergleich fair ist. Die Gesamtzeit steht klein daneben.
  * Name: „Start → Ziel“ bzw. „Runde ab …“ aus der Ortsliste (touren.js), änderbar
  * (Korrektur „routenname“ im Blatt „Touren“, Schlüssel = activityId der ersten Fahrt).
+ * Ab 0.16.2: Bessere automatische Namen: „Lausanne Ost → West“ (Himmelsrichtung zum Ortszentrum, wenn
+ *   Start und Ziel im selben Ort liegen), „Pendelweg A → B“ (beide Enden häufige Orte, z. B. Zuhause
+ *   und Arbeit), „…, morgens“ bzw. „…, abends“ nur, wenn sonst zwei Routen gleich heißen (Hin- und Rückweg).
  * Ab 0.16.1: „Umbenennen“ steht oben (nicht mehr unter der Rangliste) und nutzt dialogFrage statt prompt().
  * Nutzt Funktionen und Konstanten aus app.js, karte.js und touren.js.
  */
@@ -136,6 +139,8 @@ function routenErkennen() {
     }
   });
 
+  tourenErgebnis(); // setzt tourenZustand.haeufig
+  const haeufig = tourenZustand.haeufig || (() => false);
   const routen = [];
   const proAktivitaet = new Map();
   gruppen.forEach(g => {
@@ -144,19 +149,14 @@ function routenErkennen() {
     const rangliste = g.fahrten.filter(a => a.min > 0).sort((x, y) => x.min - y.min || x.datum - y.datum);
     const kmListe = g.fahrten.map(a => a.km).sort((x, y) => x - y);
     let autoName = g.erste.a.name || SPORT_NAME[g.sportart];
-    if (orteDaten.liste) {
-      const von = naechsterOrt(g.erste.start);
-      const nach = naechsterOrt(g.erste.ende);
-      if (g.erste.runde && von) autoName = 'Runde ab ' + von;
-      else if (von && nach && von !== nach) autoName = von + ' → ' + nach;
-      else if (von) autoName = SPORT_NAME[g.sportart] + ' bei ' + von + ', ' + km(g.erste.a.km);
-    }
+    if (orteDaten.liste) autoName = routeAutoName(g, haeufig);
     const route = {
       schluessel,
       sportart: g.sportart,
       name: k.routenname.get(schluessel) || autoName,
       autoName,
       runde: g.erste.runde,
+      tageszeit: routeTageszeit(g.fahrten),
       fahrten: g.fahrten.slice().sort((x, y) => y.datum - x.datum),
       rangliste,
       beste: rangliste[0] || null,
@@ -166,8 +166,62 @@ function routenErkennen() {
     routen.push(route);
     g.fahrten.forEach(a => proAktivitaet.set(a.id, { route, rang: rangliste.indexOf(a) + 1 || null }));
   });
+  // Gleiche Namen unterscheiden: erst mit Tageszeit (Hin- und Rückweg), dann mit Distanz
+  const zaehlen = () => {
+    const z = new Map();
+    routen.forEach(r => z.set(r.autoName, (z.get(r.autoName) || 0) + 1));
+    return z;
+  };
+  let z = zaehlen();
+  routen.forEach(r => { if (z.get(r.autoName) > 1 && r.tageszeit) r.autoName += ', ' + r.tageszeit; });
+  z = zaehlen();
+  routen.forEach(r => { if (z.get(r.autoName) > 1) r.autoName += ', ' + km(r.km); });
+  routen.forEach(r => { r.name = k.routenname.get(r.schluessel) || r.autoName; });
   routen.sort((x, y) => y.fahrten.length - x.fahrten.length || y.letzte - x.letzte);
   return { routen, proAktivitaet };
+}
+
+const HIMMELSRICHTUNGEN = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
+
+/** Nächster Ort (Objekt mit Name und Lage) und Himmelsrichtung des Punkts vom Ortszentrum aus. */
+function routeOrtRichtung(p) {
+  const t = orteUm(p, ORT_ZIEL_KM);
+  if (!t.length) return null;
+  t.sort((x, y) => (x.d - Math.log10(x.o.ew) * 0.3) - (y.d - Math.log10(y.o.ew) * 0.3));
+  const o = t[0].o;
+  let richtung = '';
+  if (t[0].d >= 0.4) {
+    const dx = (p[1] - o.lo) * Math.cos(o.la * Math.PI / 180);
+    const dy = p[0] - o.la;
+    const winkel = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360; // 0 = Nord, im Uhrzeigersinn
+    richtung = HIMMELSRICHTUNGEN[Math.round(winkel / 45) % 8];
+  }
+  return { name: o.name, richtung };
+}
+
+/** „morgens“, „mittags“, „nachmittags“ oder „abends“, wenn mindestens 70 % der Fahrten so beginnen. */
+function routeTageszeit(fahrten) {
+  const zeiten = ['nachts', 'morgens', 'mittags', 'nachmittags', 'abends'];
+  const slot = h => (h < 5 ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17 ? 3 : 4);
+  const n = [0, 0, 0, 0, 0];
+  fahrten.forEach(a => { n[slot(a.datum.getHours())]++; });
+  const best = n.indexOf(Math.max(...n));
+  return n[best] >= fahrten.length * 0.7 && best > 0 ? zeiten[best] : '';
+}
+
+/** Automatischer Name einer Route aus Start, Ziel und Ortsliste (Gruppe g, haeufig aus touren.js). */
+function routeAutoName(g, haeufig) {
+  const s = routeOrtRichtung(g.erste.start);
+  const z = routeOrtRichtung(g.erste.ende);
+  const sport = SPORT_NAME[g.sportart];
+  if (!s) return g.erste.a.name || sport;
+  if (g.erste.runde) return 'Runde ab ' + s.name;
+  const pendel = haeufig(g.erste.start) && haeufig(g.erste.ende) ? 'Pendelweg ' : '';
+  if (!z) return pendel + sport + ' ab ' + s.name;
+  if (s.name !== z.name) return pendel + s.name + ' → ' + z.name;
+  // Start und Ziel im selben Ort: Himmelsrichtung zum Ortszentrum
+  if (s.richtung && z.richtung && s.richtung !== z.richtung) return pendel + s.name + ' ' + s.richtung + ' → ' + z.richtung;
+  return pendel + sport + ' in ' + s.name;
 }
 
 function routeFinden(schluessel) {

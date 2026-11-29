@@ -1,6 +1,6 @@
 /**
  * touren.js – Mehrtagestouren erkennen und anzeigen
- * Version: 0.16.1 (2026-11-29)
+ * Version: 0.16.2 (2026-11-29)
  *
  * Erkennung (entschieden mit Christof 2026-11-18), nur Wandern oder nur Rad pro Tour:
  * - Etappe = Aktivität von A nach B. Die nächste Etappe beginnt höchstens TOUR_ANSCHLUSS_KM
@@ -71,6 +71,7 @@ const tourenZustand = {
   korrekturen: [],    // [[art, schluessel, wert], …] aus der Web-App
   cache: null,        // {schluessel, ergebnis}
   speichert: false,
+  haeufig: null,      // Funktion „Ort ist häufiger Start/Ziel (Zuhause, Arbeit)“ aus der letzten Erkennung
   bearbeiten: null    // Schlüssel der Tour, deren Felder offen sind
 };
 
@@ -143,7 +144,8 @@ function tourenErkennen() {
     const zellen = new Set([zelle(x.start).join(','), zelle(x.ende).join(',')]);
     zellen.forEach(z => zaehler.set(z, (zaehler.get(z) || 0) + 1));
   });
-  const haeufig = p => {
+  // routen.js nutzt dieselbe Erkennung für „Pendelweg“
+  const haeufig = tourenZustand.haeufig = p => {
     const [zx, zy] = zelle(p);
     let summe = 0;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) summe += zaehler.get((zx + i) + ',' + (zy + j)) || 0;

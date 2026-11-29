@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.16.1 (2026-11-29) – v0.16 Schritte, Tempo, Alltagspunkte
+Version: 0.16.2 (2026-11-29) – v0.16 Schritte, Tempo, Alltagspunkte
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -502,6 +502,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.16.2 | 2026-11-29 | Bessere Routennamen (`docs/routen.js`, `docs/touren.js` 0.16.2): „Lausanne Ost → West“ (Himmelsrichtung vom Ortszentrum, wenn Start und Ziel im selben Ort liegen), „Pendelweg A → B“ (beide Enden häufige Orte), Tageszeit („morgens“) und Distanz nur, wenn sonst zwei Routen gleich heißen. Sonst unverändert |
 | 0.16.1 | 2026-11-29 | Fehler: „Umbenennen“ einer Route (und alle Rückfragen mit `confirm`/`prompt`) tat in der Android-App nichts. `dialogFrage()` in `docs/app.js`; `docs/routen.js` (Umbenennen oben, mit Eingabefenster), `docs/touren.js`, `docs/fotos.js`, `docs/style.css`, `docs/sw.js`, `docs/index.html` 0.16.1. Apps Script und Android unverändert |
 | 0.16.0 | 2026-11-29 | v0.16 (Feedback vom 29.11.): `docs/app.js` 0.16.0 (Schritte-Karte heute groß, Wochenliste neueste zuerst, `tempoText`, Standardwerte 200/6000/400 und einmalige Umstellung, Wartungsknopf „Schritte prüfen“, `DATEN_AB_JAHR`), `docs/historie.js` (Sortierung „Schnellstes Tempo“), `docs/karte.js` (Karte auch bei „zählt nicht“), `docs/form.js` (Jahre ab 2018), `docs/hilfe.js`, `docs/style.css`, `docs/sw.js`, `docs/index.html` 0.16.0; `gas/Schritte.gs` (`diagnoseSchritte`), `gas/WebApp.gs` 0.16.0 (Wartung `schritte`, neue Standardwerte). Android unverändert |
 | 0.15.0 | 2026-11-19 | v0.15 (Ideen von Christof): `docs/touren.js` 0.15.0 (Bearbeiten Name/Start/Ziel, „Keine Tour“ mit allen Etappen, Touren von Hand, „+“ für Aktivitäten ±3 Tage, „Mehrtagestour?“ mit Grund, Wandern 10 km Ausdehnung), `docs/routen.js` (neu: gleiche Routen, Rangliste, Routen-Seite), `docs/karte.js` 0.15.0 (Karte je Sportart, Velorouten, Velokarte, Waymarked Trails), `docs/fotos.js` 0.15.0 (Fotopunkte 28 px als blaue Quadrate mit Anzahl-Schild, Tippfläche 44 px), `docs/historie.js` 0.15.0 (Reiter „Routen“), `docs/app.js`, `docs/hilfe.js`, `docs/style.css`, `docs/sw.js`, `docs/index.html` 0.15.0; `gas/Touren.gs` 0.15.0 (Korrekturen `von`, `nach`, `neu`, `routenname`, Liste bei `aufgeloest`, Wert als Text), `gas/WebApp.gs` 0.15.0. Android unverändert |
