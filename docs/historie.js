@@ -1,6 +1,6 @@
 /**
  * historie.js – Ansicht „Historie“: alle Aktivitäten durchsuchen und filtern
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.0 (2026-11-29)
  *
  * Suche (Name, Ort, Sportart, Jahr; Umlaute egal), Filter nach Sportart, Jahr, Ort und
  * Länge, Sortierung nach Datum, Distanz, Höhenmeter oder Dauer. Oben eine Summe der
@@ -9,6 +9,7 @@
  * Tippen auf einen Eintrag öffnet die Detailansicht; „Zurück“ führt hierher zurück.
  * Die Suche zeichnet nur die Trefferliste neu, damit die Tastatur offen bleibt.
  * Ab 0.12.0: Umschalter „Aktivitäten | Touren“; Touren (touren.js) mit Suche, Sportart und Jahr.
+ * Ab 0.16.0: Tempo (Pace bzw. km/h) in jeder Zeile (wertListe in app.js), Sortierung „Schnellstes Tempo“.
  * Ab 0.15.0: dritter Reiter „Routen“ (gleiche Routen mit Rangliste, routen.js).
  * Nutzt Funktionen und Konstanten aus app.js (wird vor app.js geladen, aber erst später aufgerufen).
  */
@@ -27,7 +28,8 @@ const HISTORIE_SORTIERUNG = [
   { key: 'alt', name: 'Älteste zuerst' },
   { key: 'km', name: 'Längste Distanz' },
   { key: 'hm', name: 'Meiste Höhenmeter' },
-  { key: 'min', name: 'Längste Dauer' }
+  { key: 'min', name: 'Längste Dauer' },
+  { key: 'tempo', name: 'Schnellstes Tempo' }
 ];
 const HISTORIE_SEITE = 100;
 
@@ -45,6 +47,11 @@ const historieZustand = {
 /** Kleinbuchstaben ohne Akzente: „Zürich“ → „zurich“. */
 function suchText(text) {
   return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+/** Geschwindigkeit in km/h zum Sortieren (ohne Distanz oder Zeit: -1, steht dann am Ende). */
+function tempoWert(a) {
+  return a.km >= 0.05 && a.min > 0 && !a.unplausibel ? a.km / (a.min / 60) : -1;
 }
 
 function historieGefiltert() {
@@ -67,7 +74,8 @@ function historieGefiltert() {
     alt: (x, y) => x.datum - y.datum,
     km: (x, y) => (y.km || 0) - (x.km || 0),
     hm: (x, y) => (y.hm || 0) - (x.hm || 0),
-    min: (x, y) => (y.min || 0) - (x.min || 0)
+    min: (x, y) => (y.min || 0) - (x.min || 0),
+    tempo: (x, y) => tempoWert(y) - tempoWert(x)
   };
   return liste.sort(nach[h.sortierung] || nach.neu);
 }

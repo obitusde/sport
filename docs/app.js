@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.0 (2026-11-29)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,12 +52,18 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.16.0 (Feedback vom 29.11.): Schritte-Karte zeigt den Stand von heute groß und den
+ *   Wochenschnitt klein; Aktivitäten der Woche mit neuester zuerst; Tempo (Pace bzw. km/h) in Listen
+ *   (wertListe) und Sortierung „Schnellstes Tempo“ (historie.js); Karte auch bei „zählt nicht“
+ *   (karte.js); neue Standardwerte 200 Punkte, 6000 Schritte frei, 400 Schritte pro Punkt und
+ *   einmalige Umstellung der gespeicherten Werte (einstellungenUmstellen016); Wartung „Schritte
+ *   prüfen“.
  * Änderungen 0.15.0: Unterseite „route“ (gleiche Routen mit Rangliste, routen.js); in der
  * Detailansicht Hinweis auf die Route und „Mehrtagestour?“ (touren.js).
  */
 'use strict';
 
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.16.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -93,10 +99,12 @@ const dezimal2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maxi
 
 /** Standardwerte der Einstellungen (gleich wie EINSTELLUNGEN in gas/WebApp.gs). */
 const STANDARD_EINSTELLUNGEN = {
-  wochenzielLaeufe: 2, wochenzielPunkte: 150, alltagPunkte: 1, alltagFrei: 3000, alltagProPunkt: 200
+  wochenzielLaeufe: 2, wochenzielPunkte: 200, alltagPunkte: 1, alltagFrei: 6000, alltagProPunkt: 400
 };
 /** Tage mit mehr Schritten gelten als unrealistisch (gleich wie SCHRITTE_MAX in gas/Schritte.gs). */
 const SCHRITTE_MAX = 50000;
+/** Jahresvergleiche (aktive Stunden pro Jahr) beginnen hier; davor sind zu wenig Daten da. */
+const DATEN_AB_JAHR = 2018;
 
 const zustand = {
   ansicht: 'woche',
@@ -903,10 +911,19 @@ function zeitraum(start, ende) {
     MONATE[ende.getMonth()] + ' ' + ende.getFullYear();
 }
 
+/** Tempo einer Aktivität: Pace (Laufen, Wandern), km/h (Rad, Ski), Zeit pro 100 m (Schwimmen). */
+function tempoText(a) {
+  if (!a.km || !a.min || a.km < 0.05 || a.unplausibel) return '';
+  if (a.sportart === 'schwimmen') return zeitAusSekunden(a.min * 60 / (a.km * 10)) + ' /100 m';
+  if (a.sportart === 'laufen' || a.sportart === 'wandern') return pace(a.min * 60 / a.km);
+  return dezimal1.format(a.km / (a.min / 60)) + ' km/h';
+}
+
 function wertListe(a) {
   const teile = [];
   if (a.km) teile.push(km(a.km));
   if (a.min) teile.push(dauer(a.min));
+  if (tempoText(a)) teile.push(tempoText(a));
   if (a.hm) teile.push(zahlFormat0.format(a.hm) + ' hm');
   return teile.join(' · ');
 }
@@ -974,9 +991,9 @@ function ansichtWoche() {
     }).join('') + '</div>';
 
     html += '<h2>Aktivitäten</h2><div class="liste">';
-    w.tage.filter(t => t.aktivitaeten.length).forEach(t => {
+    w.tage.filter(t => t.aktivitaeten.length).reverse().forEach(t => {
       html += `<div class="liste-tag">${TAGE_KURZ[(t.datum.getDay() + 6) % 7]} ${t.datum.getDate()}. ${MONATE[t.datum.getMonth()]}</div>`;
-      t.aktivitaeten.forEach(a => {
+      t.aktivitaeten.slice().sort((x, y) => y.datum - x.datum).forEach(a => {
         html += `<button type="button" class="eintrag" data-aktion="detail" data-id="${esc(a.id)}" style="--farbe: var(--${esc(a.sportart)})">
           <span class="eintrag-marke" aria-hidden="true"></span>
           <span class="eintrag-text">
@@ -1107,26 +1124,35 @@ function schritteKarte(w) {
   const heuteBeginn = tagePlus(new Date(), 0);
   const ende = tagePlus(w.start, 7) < heuteBeginn ? tagePlus(w.start, 7) : heuteBeginn;
   const woche = schritteZeitraum(w.start, ende);
-  const heute = zustand.schritte.get(schluessel(new Date()));
-  if (!woche.length) {
-    if (zustand.wocheVersatz !== 0 || heute === undefined) return '';
-    return `<section class="karte" aria-label="Schritte" style="margin-top:12px">
-      <div class="ziel-zeile"><div class="ziel-zahl klein">${zahlFormat0.format(heute)} <small>Schritte heute bisher</small></div><span class="ziel-art">Schritte</span></div>
-    </section>`;
+  const heute = zustand.wocheVersatz === 0 ? zustand.schritte.get(schluessel(new Date())) : undefined;
+  const alltagHeute = zustand.alltag && zustand.alltag.get(schluessel(new Date()));
+  if (!woche.length && heute === undefined) return '';
+  let kopf;
+  let unten = '';
+  if (heute !== undefined) {
+    // Stand von heute groß, der Wochenschnitt klein darunter
+    kopf = `<div class="ziel-zahl klein">${zahlFormat0.format(heute)} <small>Schritte heute</small></div>`;
+    if (alltagHeute) {
+      unten += `<span class="leise">davon im Alltag ${zahlFormat0.format(alltagHeute.alltag)} (ohne Aktivitäten) · ${alltagHeute.pkt} ${alltagHeute.pkt === 1 ? 'Punkt' : 'Punkte'} heute</span><br>`;
+    }
   }
-  const schnittWoche = mittel(woche);
-  const basis = schritteZeitraum(tagePlus(w.start, -90), w.start);
-  let vergleich = '<span class="leise">Vergleich mit deinem Schnitt ab einer Woche Daten.</span>';
-  if (basis.length >= 7) {
-    const v = schnittWoche / mittel(basis);
-    vergleich = `<span class="leise">dein Schnitt: ${zahlFormat0.format(mittel(basis))} pro Tag ·</span> <b class="${formKlasse(v)}-text">${prozent(v)}</b>`;
+  if (woche.length) {
+    const schnittWoche = mittel(woche);
+    const basis = schritteZeitraum(tagePlus(w.start, -90), w.start);
+    let vergleich = '';
+    if (basis.length >= 7) {
+      const v = schnittWoche / mittel(basis);
+      vergleich = ` · dein Schnitt: ${zahlFormat0.format(mittel(basis))} · <b class="${formKlasse(v)}-text">${prozent(v)}</b>`;
+    }
+    const text = `Ø ${heute !== undefined ? 'bisherige Tage dieser Woche' : 'pro Tag'}: ${zahlFormat0.format(schnittWoche)}${vergleich}`;
+    if (heute === undefined) kopf = `<div class="ziel-zahl klein">${zahlFormat0.format(schnittWoche)} <small>Schritte pro Tag</small></div>`;
+    else unten += `<span class="leise">${text}</span>`;
+    if (heute === undefined && vergleich) unten += `<span class="leise">${vergleich.slice(3)}</span>`;
   }
+  if (w.alltag) unten += `<br><span class="leise">Alltagspunkte diese Woche: ${w.alltag}</span>`;
   return `<section class="karte" aria-label="Schritte" style="margin-top:12px">
-    <div class="ziel-zeile">
-      <div class="ziel-zahl klein">${zahlFormat0.format(schnittWoche)} <small>Schritte pro Tag</small></div>
-      <span class="ziel-art">Schritte</span>
-    </div>
-    <p class="klein-text" style="margin-top:6px">${vergleich}${zustand.wocheVersatz === 0 && heute !== undefined ? '<br><span class="leise">heute bisher ' + zahlFormat0.format(heute) + '</span>' : ''}${w.alltag ? '<br><span class="leise">Alltagspunkte diese Woche: ' + w.alltag + '</span>' : ''}</p>
+    <div class="ziel-zeile">${kopf}<span class="ziel-art">Schritte</span></div>
+    <p class="klein-text" style="margin-top:6px">${unten}</p>
   </section>`;
 }
 
@@ -1397,6 +1423,7 @@ const WARTUNG_KNOEPFE = [
   { art: 'spurFilter', text: 'Spur-Filter prüfen' },
   { art: 'spurenNeu', text: 'Spuren nachladen' },
   { art: 'abgleich', text: 'Abgleich-Diagnose' },
+  { art: 'schritte', text: 'Schritte prüfen' },
   { art: 'status', text: 'Status Sammler' }
 ];
 
@@ -1458,7 +1485,7 @@ function ansichtEinstellungen() {
   <h2>Wochenziele</h2>
   <section class="karte zaehler-karte">
     ${zaehlerHtml(ziel, 'ziel-minus', 'ziel-plus', 0, 14, 'Läufe pro Woche', 'Montag bis Sonntag')}
-    ${zaehlerHtml(zielPunkte, 'punkte-minus', 'punkte-plus', 0, 1000, 'Punkte pro Woche', 'Sport + Alltag · empfohlen 150')}
+    ${zaehlerHtml(zielPunkte, 'punkte-minus', 'punkte-plus', 0, 1000, 'Punkte pro Woche', 'Sport + Alltag · Standard 200, Minimum der WHO 150')}
   </section>
   <section class="karte">
     <label class="schalter-zeile">
@@ -1466,8 +1493,8 @@ function ansichtEinstellungen() {
       <input type="checkbox" data-einst="alltagPunkte" ${Number(zustand.einstellungen.alltagPunkte) ? 'checked' : ''} ${v.token ? '' : 'disabled'}>
     </label>
     <div class="zaehler-karte ${Number(zustand.einstellungen.alltagPunkte) ? '' : 'aus'}">
-      ${zaehlerHtml(Number(zustand.einstellungen.alltagFrei), 'frei-minus', 'frei-plus', 0, 20000, 'Schritte frei pro Tag', 'ohne Punkte · Standard 3000')}
-      ${zaehlerHtml(Number(zustand.einstellungen.alltagProPunkt), 'propunkt-minus', 'propunkt-plus', 20, 2000, 'Schritte pro Punkt', 'Standard 200')}
+      ${zaehlerHtml(Number(zustand.einstellungen.alltagFrei), 'frei-minus', 'frei-plus', 0, 20000, 'Schritte frei pro Tag', 'ohne Punkte · Standard 6000')}
+      ${zaehlerHtml(Number(zustand.einstellungen.alltagProPunkt), 'propunkt-minus', 'propunkt-plus', 20, 2000, 'Schritte pro Punkt', 'Standard 400')}
     </div>
   </section>
 
@@ -1908,11 +1935,31 @@ document.addEventListener('visibilitychange', () => {
 // Start
 // ---------------------------------------------------------------------------
 
+/**
+ * Einmalig bei 0.16: Die gespeicherten Werte werden auf die neuen empfohlenen Werte gestellt
+ * (200 Punkte, 6000 Schritte frei, 400 Schritte pro Punkt). Danach gilt wieder, was du in den
+ * Optionen einstellst. Gemerkt in localStorage (sport.umstellung016).
+ */
+async function einstellungenUmstellen016() {
+  if (lesen('sport.umstellung016', false) || !verbindung().token || zustand.fehler || !zustand.datenStand) return;
+  try {
+    for (const [schluessel, wert] of [['wochenzielPunkte', 200], ['alltagFrei', 6000], ['alltagProPunkt', 400]]) {
+      const antwort = await api('einstellungSetzen', { schluessel, wert });
+      zustand.einstellungen = Object.assign({}, STANDARD_EINSTELLUNGEN, antwort.einstellungen);
+    }
+    schreiben(SPEICHER.einstellungen, zustand.einstellungen);
+    schreiben('sport.umstellung016', true);
+    schritteZusammenfuehren();
+    zeichnen();
+    meldung('Neue Werte gesetzt: 200 Punkte pro Woche, 6\'000 Schritte frei, 400 pro Punkt.');
+  } catch (e) { /* beim nächsten Start nochmal */ }
+}
+
 ausSpeicherLaden();
 verbindungAnApp();
 if (!verbindung().token) zustand.ansicht = 'einstellungen';
 zeichnen();
-allesLaden();
+allesLaden().then(einstellungenUmstellen016);
 spurenLaden(false, true); // Spuren aus dem Zwischenspeicher, für Touren in Historie und Details
 
 if ('serviceWorker' in navigator) {

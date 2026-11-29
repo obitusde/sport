@@ -1,6 +1,6 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.0 (2026-11-29)
  *
  * - Grundkarte: graue Landeskarte von swisstopo (WMTS, Web-Mercator), etwas blasser, damit
  *   die Spuren vorne stehen; umschaltbar auf die farbige Landeskarte oder OpenStreetMap.
@@ -36,6 +36,8 @@
  *   Veloland von swisstopo/ASTRA, sonst Waymarked Trails) bzw. außerhalb der Schweiz die Velokarte
  *   CyclOSM; Wandern: Ebene „Wanderwege“ (Schweiz: swisstopo, sonst Waymarked Trails). Die Wahl
  *   wird je Sportart und je „Schweiz / Ausland“ gespeichert. Neue Grundkarte „Velokarte“.
+ * - Ab 0.16.0: Die Karte in der Detailansicht erscheint auch bei Aktivitäten, die „nicht zählen“
+ *   (unrealistisch), mit der gefilterten Spur. Die Heatmap lässt sie weiterhin aus.
  * - Die Spuren werden beim Öffnen der Karte neu geladen (zuerst aus dem Cache gezeigt).
  * Leaflet 1.9.4 wird erst beim ersten Öffnen einer Karte von cdnjs geladen (mit SRI-Prüfsumme).
  * Nutzt Funktionen und Konstanten aus app.js (wird vor app.js geladen, aber erst später aufgerufen).
@@ -697,7 +699,7 @@ function karteAngetippt(karte, liste, e) {
 // ---------------------------------------------------------------------------
 
 function detailSpurHtml(a) {
-  if (!a.gps || KARTE_SPORTARTEN.indexOf(a.sportart) < 0 || a.unplausibel) return '';
+  if (!a.gps || KARTE_SPORTARTEN.indexOf(a.sportart) < 0) return '';
   return `<section class="karte karte-detail-rahmen"><div id="detail-karte" class="detail-karte" role="region" aria-label="Spur dieser Aktivität"></div></section>
     <p id="detail-karte-hinweis" class="leise klein-text detail-karte-hinweis"></p>`;
 }

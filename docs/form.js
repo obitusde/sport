@@ -1,6 +1,6 @@
 /**
  * form.js – Ansicht „Form“: Wo stehe ich sportlich? Relative Werte statt absoluter.
- * Version: 0.9.0 (2026-11-18)
+ * Version: 0.16.0 (2026-11-29)
  *
  * Alles wird mit dem eigenen Schnitt verglichen:
  * - Formstand: Ø der letzten 4 abgeschlossenen Wochen gegenüber dem Ø der letzten
@@ -13,6 +13,7 @@
  * - Aktive Stunden pro Jahr.
  * Ab 0.8.0: Schritte pro Tag vom Handy (letzte 28 Tage gegenüber bis zu 365 Tagen davor).
  * Ab 0.9.0: „Punkte“ = Sportpunkte + Alltagspunkte (wie das Aktivziel).
+ * Ab 0.16.0: Aktive Stunden pro Jahr und deren Schnitt erst ab DATEN_AB_JAHR (2018, davor zu wenig Daten).
  * Unrealistische Aktivitäten (siehe plausibilitaet in app.js) zählen nicht für km und Zeit.
  * Nutzt Hilfsfunktionen und Konstanten aus app.js (wird vor app.js geladen, aber erst
  * nach dem Laden aufgerufen).
@@ -245,12 +246,13 @@ function jahresVergleich() {
   return { jahr: j, zeilen: zeilen.map(z => Object.assign(z, { jetzt: jetzt[z.key], vorher: vorher[z.key], verhaeltnis: jetzt[z.key] / vorher[z.key] })) };
 }
 
-/** Aktive Stunden pro Jahr (ohne unrealistische Aktivitäten). */
+/** Aktive Stunden pro Jahr (ohne unrealistische Aktivitäten), erst ab DATEN_AB_JAHR (davor zu wenig Daten). */
 function stundenProJahr() {
   const m = new Map();
   zustand.aktivitaeten.forEach(a => {
     if (!zaehlt(a) || !a.min) return;
     const j = a.datum.getFullYear();
+    if (j < DATEN_AB_JAHR) return;
     m.set(j, (m.get(j) || 0) + a.min / 60);
   });
   return Array.from(m.entries()).sort((x, y) => y[0] - x[0]);

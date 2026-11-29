@@ -1,6 +1,6 @@
 /**
  * hilfe.js – Erklär-Seite „So funktioniert die App“
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.0 (2026-11-29)
  *
  * Erreichbar über das „?“ in „Form“ und „Erfolge“ sowie über die Einstellungen.
  * Werte wie Ziele und Grenzen werden aus app.js gelesen, damit der Text stimmt,
@@ -37,12 +37,12 @@ function ansichtHilfe() {
     ${abschnitt('Alltagspunkte aus Schritten', `
       <p>Auch Bewegung im Alltag zählt: Die Android-App zählt die Schritte des Handys. Schritte, die während einer aufgezeichneten Garmin-Aktivität gezählt wurden, zieht die App ab – dafür gibt es schon Sportpunkte von der Uhr.</p>
       <p>Aus den übrigen <b>Alltagsschritten</b> werden Punkte: Die ersten <b>${zahlFormat0.format(Number(zustand.einstellungen.alltagFrei))} Schritte</b> am Tag zählen nicht (Grundbewegung), danach gibt es <b>1 Punkt pro ${zahlFormat0.format(Number(zustand.einstellungen.alltagProPunkt))} Schritte</b>. ${Number(zustand.einstellungen.alltagPunkte) ? '' : '<b>Zurzeit ausgeschaltet.</b>'}</p>
-      <p>Warum diese Zahlen: Studien setzen 7000–8000 Schritte pro Tag ungefähr mit den empfohlenen 150 Minuten moderater Bewegung pro Woche gleich (WHO, z. B. Tudor-Locke 2011). Mit den Standardwerten ergeben 7000–8000 Schritte täglich 140–175 Alltagspunkte pro Woche, also etwa das Aktivziel von 150. Zügiges Gehen mit rund 100 Schritten pro Minute gilt als moderate Bewegung; Garmin und Google Fit („Herzpunkte“) zählen nach dem gleichen Prinzip.</p>
+      <p>Warum diese Zahlen: Studien sehen den größten Nutzen bei etwa 7000–9000 Schritten pro Tag. Die Grundbewegung ohne Sport liegt bei vielen zwischen 3000 und 5000 Schritten, normale Alltagsschritte sind lockerer als zügiges Gehen (rund 100 Schritte pro Minute gelten als moderate Bewegung). Deshalb sind die Standardwerte vorsichtig: <b>6000 Schritte frei, 400 pro Punkt</b>. 10'000 Schritte ergeben so 10 Punkte pro Tag, also etwa 70 pro Woche; den Rest des Aktivziels (Standard 200, Minimum der WHO 150) liefert der Sport. Mit dem Update 0.16 wurden diese Werte einmal für dich gesetzt.</p>
       <p>Alle Werte lassen sich unter Einstellungen ändern oder ganz ausschalten. Tage mit mehr als ${zahlFormat0.format(SCHRITTE_MAX)} Schritten gelten als unrealistisch und zählen nicht.</p>`)}
 
     ${abschnitt('Die zwei Wochenziele', `
       <p><b>Laufziel:</b> ${zielL} ${zielL === 1 ? 'Lauf' : 'Läufe'} pro Woche. Laufband zählt mit.</p>
-      <p><b>Aktivziel:</b> ${zielP} Punkte pro Woche: Sportpunkte (jede Sportart) plus Alltagspunkte (Schritte). 150 ist die Empfehlung von Garmin und der WHO.</p>
+      <p><b>Aktivziel:</b> ${zielP} Punkte pro Woche: Sportpunkte (jede Sportart) plus Alltagspunkte (Schritte). 150 ist die Empfehlung von Garmin und der WHO (Minimum), für mehr Fitness sind 200–250 sinnvoll.</p>
       <p>Beide Ziele änderst du unter Einstellungen. Sie gelten auf allen Geräten.</p>`)}
 
     ${abschnitt('Serien und Abzeichen', `
@@ -101,7 +101,7 @@ function ansichtHilfe() {
 
     ${abschnitt('Historie', `
       <p>Unter „Historie“ findest du alle Aktivitäten seit Beginn. Die Suche durchsucht Name, Ort, Sportart, Jahr und Monat (Umlaute egal, mehrere Wörter möglich, z. B. „Leytron 2025“).</p>
-      <p>Filtern kannst du nach Sportart (mehrere wählbar), Jahr, Länge und Ort (Garmins Ortsname, Orte ab zwei Aktivitäten), sortieren nach Datum, Distanz, Höhenmeter oder Dauer. Oben steht die Summe der Treffer. Tippen öffnet die Details, „Zurück“ führt an dieselbe Stelle der Liste.</p>`)}
+      <p>Filtern kannst du nach Sportart (mehrere wählbar), Jahr, Länge und Ort (Garmins Ortsname, Orte ab zwei Aktivitäten), sortieren nach Datum, Distanz, Höhenmeter, Dauer oder Tempo. In jeder Zeile steht das Tempo: Pace pro km (Laufen, Wandern), km/h (Rad, Ski) oder Zeit pro 100 m (Schwimmen). Oben steht die Summe der Treffer. Tippen öffnet die Details, „Zurück“ führt an dieselbe Stelle der Liste.</p>`)}
 
     ${abschnitt('Gleiche Routen und Rangliste', `
       <p>Läufe, Radfahrten und Wanderungen auf <b>derselben Strecke</b> (z. B. der Arbeitsweg) fasst die App zu einer Route zusammen: Start und Ziel liegen höchstens 300 m auseinander, die Distanz weicht höchstens 10 % ab und die Spur liegt fast überall nah an der ersten Fahrt. Kleine Umwege sind erlaubt. Hin- und Rückweg sind zwei Routen.</p>

@@ -1,6 +1,6 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.0 (2026-11-29)
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -53,10 +53,12 @@
  *   der Spalte „details“. Aktion „wartung“: startet eine feste Auswahl von Diagnosen und
  *   Einrichtungen (WARTUNG) und liefert deren Protokoll, damit dafür kein PC nötig ist.
  * Änderungen 0.12.0: Aktionen „touren“ und „tourSetzen“ (Touren.gs).
+ * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
+ *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
  */
 
-const WEBAPP_VERSION = '0.15.0';
+const WEBAPP_VERSION = '0.16.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -66,6 +68,7 @@ const WARTUNG = {
   spurFilter: { text: 'Spur-Filter prüfen (10 offene Spuren)', fn: function () { diagnoseSpurFilter(10); } },
   spurenNeu: { text: 'Spuren nachladen (Zeitgeber)', fn: function () { spurenZeitgeberEinrichten(); spurenStand(); } },
   abgleich: { text: 'Abgleich-Diagnose (30 Tage)', fn: function () { diagnoseAbgleich(); } },
+  schritte: { text: 'Schritte der letzten Tage prüfen', fn: function () { diagnoseSchritte(); } },
   status: { text: 'Status des Sammlers', fn: function () { statusZeigen(); } }
 };
 const PUNKTE_AB_JAHR = 2023;
@@ -86,7 +89,7 @@ const EINSTELLUNGEN = {
     }
   },
   wochenzielPunkte: {
-    standard: 150,
+    standard: 200,
     beschreibung: 'Punkte pro Woche (Sportpunkte + Alltagspunkte)',
     pruefen: function (w) {
       const n = Number(w);
@@ -104,7 +107,7 @@ const EINSTELLUNGEN = {
     }
   },
   alltagFrei: {
-    standard: 3000,
+    standard: 6000,
     beschreibung: 'Schritte pro Tag ohne Punkte (Grundbewegung)',
     pruefen: function (w) {
       const n = Number(w);
@@ -113,7 +116,7 @@ const EINSTELLUNGEN = {
     }
   },
   alltagProPunkt: {
-    standard: 200,
+    standard: 400,
     beschreibung: 'Schritte pro Alltagspunkt',
     pruefen: function (w) {
       const n = Number(w);

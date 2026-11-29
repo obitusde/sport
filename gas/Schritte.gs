@@ -1,12 +1,16 @@
 /**
  * Schritte.gs – Schritte pro Tag vom Handy (Android-App) und Alltagspunkte
- * Version: 0.9.0 (2026-11-18)
+ * Version: 0.16.0 (2026-11-29)
  *
  * Aktionen der Web-App:
  *   schritteSetzen  GET: daten = JSON {"2026-11-18": 5234, …}
  *                   POST (ab 0.9.0): {"daten": {…}, "abschnitte": [[von ms, bis ms, schritte], …]}
  *                   Tage werden überschrieben bzw. ergänzt (das Handy ist die Quelle).
  *   schritte        alle Tage: {tage: [[datum, schritte, alltag, alltagPunkte, unplausibel], …]}
+ *
+ * Ab 0.16.0: diagnoseSchritte() (Wartung „Schritte prüfen“) loggt für die letzten 7 Tage Gesamtschritte,
+ * Abzug durch Aktivitäten, Alltagsschritte und die Schritte pro Stunde sowie die Zeitfenster der
+ * Aktivitäten. Nur Zahlen und Uhrzeiten, keine Orte.
  *
  * Blatt „Schritte“: datum (Text YYYY-MM-DD), schritte, aktualisiert, alltag.
  * Blatt „Schrittabschnitte“: von, bis (ms), schritte – nur die letzten 35 Tage.
@@ -200,4 +204,78 @@ function schritteLesen_() {
         return [String(z[0]), schritte, alltag, alltagPunkte_(alltag, schritte, einst), schritte > SCHRITTE_MAX];
       })
   };
+}
+
+/**
+ * Diagnose (nur Log): Wo kommen die Schritte der letzten 7 Tage her? Je Tag: Gesamt, Alltag
+ * (ohne Aktivitäten), Abzug, Schritte pro Stunde (aus den Abschnitten des Handys) und die
+ * Zeitfenster der Aktivitäten. Keine Orte, keine Spuren.
+ */
+function diagnoseSchritte() {
+  log_('===== Schritte der letzten 7 Tage =====');
+  const b = tabelle_().getSheetByName(BLATT_SCHRITTE);
+  if (!b || b.getLastRow() < 2) { log_('Keine Schritte im Blatt.'); return; }
+  try { alltagBerechnen_(); } catch (e) { log_('Alltag konnte nicht berechnet werden: ' + e.message); }
+  const einst = einstellungenLesen_();
+  log_('Einstellungen: frei ' + einst.alltagFrei + ', pro Punkt ' + einst.alltagProPunkt + ', Alltagspunkte ' + (einst.alltagPunkte ? 'an' : 'aus'));
+  const grenze = schritteTag_(new Date(Date.now() - 7 * 86400000));
+  const tage = b.getRange(2, 1, b.getLastRow() - 1, Math.min(4, b.getLastColumn())).getValues()
+    .filter(function (z) { return String(z[0]) >= grenze; });
+
+  const ab = abschnitteBlatt_();
+  const abschnitte = ab.getLastRow() >= 2 ? ab.getRange(2, 1, ab.getLastRow() - 1, 3).getValues() : [];
+  log_('Abschnitte im Blatt: ' + abschnitte.length + ' (nur die letzten ' + ABSCHNITTE_TAGE + ' Tage)');
+
+  // Schritte pro Stunde je Tag; ein Abschnitt wird gleichmäßig auf seine Stunden verteilt
+  const stunden = {};
+  abschnitte.forEach(function (a) {
+    const von = Number(a[0]);
+    const bis = Number(a[1]);
+    const n = Number(a[2]);
+    if (!n || bis <= von) return;
+    for (let t = Math.floor(von / 3600000) * 3600000; t < bis; t += 3600000) {
+      const anteil = (Math.min(bis, t + 3600000) - Math.max(von, t)) / (bis - von);
+      if (anteil <= 0) continue;
+      const tag = schritteTag_(new Date(t + 1800000));
+      const h = Number(Utilities.formatDate(new Date(t + 1800000), ZEITZONE, 'H'));
+      stunden[tag] = stunden[tag] || {};
+      stunden[tag][h] = (stunden[tag][h] || 0) + n * anteil;
+    }
+  });
+
+  // Zeitfenster der Aktivitäten
+  const fenster = {};
+  const akt = tabelle_().getSheetByName(BLATT_AKTIVITAETEN);
+  if (akt && akt.getLastRow() >= 2) {
+    const iStart = SPALTEN.indexOf('start');
+    const iGesamt = SPALTEN.indexOf('dauer_gesamt_min');
+    const iSport = SPALTEN.indexOf('sportart');
+    const iKm = SPALTEN.indexOf('distanz_km');
+    akt.getRange(2, 1, akt.getLastRow() - 1, SPALTEN.length).getValues().forEach(function (z) {
+      if (!(z[iStart] instanceof Date)) return;
+      const tag = schritteTag_(z[iStart]);
+      if (tag < grenze) return;
+      const bis = new Date(z[iStart].getTime() + (Number(z[iGesamt]) || 0) * 60000);
+      (fenster[tag] = fenster[tag] || []).push(z[iSport] + ' ' + Utilities.formatDate(z[iStart], ZEITZONE, 'HH:mm') + '–' +
+        Utilities.formatDate(bis, ZEITZONE, 'HH:mm') + ', ' + (Number(z[iKm]) || 0) + ' km');
+    });
+  }
+
+  tage.forEach(function (z) {
+    const tag = String(z[0]);
+    const gesamt = Number(z[1]) || 0;
+    const alltag = z[3] === '' || z[3] === undefined ? null : Number(z[3]);
+    log_(tag + ': gesamt ' + gesamt + (alltag === null ? ', Alltag nicht berechnet' :
+      ', Alltag ' + alltag + ', Abzug durch Aktivitäten ' + (gesamt - alltag) + ', Alltagspunkte ' + alltagPunkte_(alltag, gesamt, einst)));
+    if (fenster[tag]) log_('  Aktivitäten: ' + fenster[tag].join(' | '));
+    const h = stunden[tag];
+    if (h) {
+      const zeile = Object.keys(h).map(Number).sort(function (x, y) { return x - y; })
+        .map(function (k) { return k + ' Uhr: ' + Math.round(h[k]); }).join(', ');
+      log_('  Schritte pro Stunde: ' + zeile);
+    } else {
+      log_('  Keine Abschnitte für diesen Tag.');
+    }
+  });
+  log_('Hinweis: Steht zu einer Stunde viel, aber keine Aktivität, zählt der Handy-Sensor vermutlich auf dem Rad, im Bus oder im Auto mit.');
 }
