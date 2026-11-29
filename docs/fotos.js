@@ -1,6 +1,6 @@
 /**
  * fotos.js – Fotos aus dem Fotoschatz in Touren und Aktivitäten
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.1 (2026-11-29)
  *
  * Der Fotoschatz (eigene App, obitusde/fotoschatz) legt Bilder und ein Inhaltsverzeichnis
  * index-<Schlüssel>.json in Cloudflare R2 ab. Jedes Foto hat Aufnahmezeit (t, lokal), Ordner
@@ -412,7 +412,7 @@ function fotoschatzVerbinden(link) {
   zeichnen();
 }
 
-document.addEventListener('click', ereignis => {
+document.addEventListener('click', async ereignis => {
   const mini = ereignis.target.closest('[data-foto-nr]');
   if (mini) {
     fotoBetrachter(fotosZustand.liste, Number(mini.dataset.fotoNr));
@@ -436,7 +436,7 @@ document.addEventListener('click', ereignis => {
       break;
     }
     case 'trennen':
-      if (!confirm('Fotoschatz trennen? Die Fotos verschwinden aus der Sport-App, im Fotoschatz bleibt alles.')) return;
+      if (!(await dialogFrage('Fotoschatz trennen? Die Fotos verschwinden aus der Sport-App, im Fotoschatz bleibt alles.', { ok: 'Trennen' }))) return;
       try {
         localStorage.removeItem(FOTOS_SPEICHER);
         localStorage.removeItem(FOTOS_STAND);

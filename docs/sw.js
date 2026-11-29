@@ -1,6 +1,6 @@
 /**
  * sw.js – Service Worker der Sport-App
- * Version: 0.16.0 (2026-11-29)
+ * Version: 0.16.1 (2026-11-29)
  *
  * Hält die App-Dateien für den Offline-Betrieb bereit.
  * Strategie: zuerst Netz (damit Updates sofort ankommen), sonst Cache.
@@ -9,7 +9,7 @@
  * Ab 0.9.0: Der Cache „sport-daten“ (Spuren für die Karte, von karte.js) bleibt bei
  * Updates erhalten; nur alte App-Caches werden gelöscht.
  */
-const CACHE = 'sport-0.16.0';
+const CACHE = 'sport-0.16.1';
 const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'form.js', 'hilfe.js', 'karte.js', 'historie.js', 'touren.js', 'routen.js', 'fotos.js', 'daten/orte.txt', 'manifest.json',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

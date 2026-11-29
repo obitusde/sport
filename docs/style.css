@@ -1,4 +1,4 @@
-/* style.css – Sport-App, Version 0.16.0 (2026-11-29) */
+/* style.css – Sport-App, Version 0.16.1 (2026-11-29) */
 
 :root {
   --hintergrund: #f6f5f2;
@@ -632,3 +632,10 @@ body.vollbild-aktiv { overflow: hidden; }
 }
 .foto-pfeil.links { left: 6px; }
 .foto-pfeil.rechts { right: 6px; }
+
+/* Rückfrage-Fenster statt confirm/prompt (ab 0.16.1) */
+.dialog-hinten { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 0.55); }
+.dialog { width: min(100%, 420px); background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); border-radius: 16px; padding: 16px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.4); }
+.dialog p { margin: 0 0 12px; font-size: 1rem; }
+.dialog input { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; border: 1px solid var(--linie); background: var(--flaeche-2); color: var(--text); }
+.dialog .knopfreihe { justify-content: flex-end; }

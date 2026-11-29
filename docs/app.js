@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.16.0 (2026-11-29)
+ * Version: 0.16.1 (2026-11-29)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,9 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.16.1: Eigene Rückfrage-Fenster (dialogFrage) statt der Browser-Dialoge: In der Android-App
+ *   (WebView ohne WebChromeClient) liefern diese nichts, darum taten „Umbenennen“, „Keine Tour“, „×“,
+ *   „Fotoschatz trennen“ und „Änderungen übernehmen“ dort nichts.
  * Änderungen 0.16.0 (Feedback vom 29.11.): Schritte-Karte zeigt den Stand von heute groß und den
  *   Wochenschnitt klein; Aktivitäten der Woche mit neuester zuerst; Tempo (Pace bzw. km/h) in Listen
  *   (wertListe) und Sortierung „Schnellstes Tempo“ (historie.js); Karte auch bei „zählt nicht“
@@ -63,7 +66,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.16.1';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -151,6 +154,37 @@ function schreiben(schluessel, wert) {
   } catch (e) {
     // z. B. privater Modus oder Speicher voll: App läuft ohne Zwischenspeicher weiter
   }
+}
+
+/**
+ * Rückfrage im Seitenfenster (die Browser-Dialoge fehlen im WebView der Android-App).
+ * Liefert true bei OK, sonst false. Mit eingabe (Text): Texteingabe, liefert den Text oder null.
+ */
+function dialogFrage(text, optionen) {
+  const o = Object.assign({ ok: 'OK', abbrechen: 'Abbrechen', eingabe: null }, optionen);
+  return new Promise(fertig => {
+    const hinten = document.createElement('div');
+    hinten.className = 'dialog-hinten';
+    hinten.innerHTML = `<form class="dialog" role="dialog" aria-modal="true">
+      <p>${esc(text)}</p>
+      ${o.eingabe !== null ? `<input type="text" name="eingabe" maxlength="100" autocomplete="off" value="${esc(o.eingabe)}">` : ''}
+      <div class="knopfreihe"><button type="button" class="knopf" data-dialog="nein">${esc(o.abbrechen)}</button>
+      <button type="submit" class="knopf haupt">${esc(o.ok)}</button></div></form>`;
+    const abbruch = o.eingabe !== null ? null : false;
+    const zu = wert => { hinten.remove(); document.removeEventListener('keydown', taste); fertig(wert); };
+    const taste = ev => { if (ev.key === 'Escape') zu(abbruch); };
+    hinten.addEventListener('click', ev => {
+      if (ev.target === hinten || ev.target.closest('[data-dialog=nein]')) zu(abbruch);
+    });
+    hinten.querySelector('form').addEventListener('submit', ev => {
+      ev.preventDefault();
+      zu(o.eingabe !== null ? hinten.querySelector('input').value : true);
+    });
+    document.addEventListener('keydown', taste);
+    document.body.appendChild(hinten);
+    const feld = hinten.querySelector('input');
+    if (feld) { feld.focus(); feld.select(); } else hinten.querySelector('.haupt').focus();
+  });
 }
 
 function verbindung() {
@@ -1807,7 +1841,7 @@ function einstellungAendern(schluessel, neu, name) {
   }, 700);
 }
 
-document.addEventListener('click', ereignis => {
+document.addEventListener('click', async ereignis => {
   const ziel = ereignis.target.closest('[data-ansicht], [data-aktion]');
   if (!ziel) return;
   if (ziel.dataset.ansicht) {
@@ -1855,10 +1889,10 @@ document.addEventListener('click', ereignis => {
     case 'wartung': wartungStarten(ziel.dataset.art); break;
     case 'wartung-kopieren': wartungKopieren(); break;
     case 'abgleich-uebernehmen':
-      if (confirm('Änderungen von Garmin übernehmen? Gelöschte Aktivitäten werden auch in der App gelöscht.')) abgleichStarten(true);
+      if (await dialogFrage('Änderungen von Garmin übernehmen? Gelöschte Aktivitäten werden auch in der App gelöscht.', { ok: 'Übernehmen' })) abgleichStarten(true);
       break;
     case 'verbindung-loeschen':
-      if (confirm('Verbindung und gespeicherte Daten auf diesem Gerät löschen?')) {
+      if (await dialogFrage('Verbindung und gespeicherte Daten auf diesem Gerät löschen?', { ok: 'Löschen' })) {
         Object.values(SPEICHER).forEach(k => schreiben(k, null));
         setzeAktivitaeten([]);
         zustand.status = null;

@@ -1,6 +1,6 @@
 /**
  * routen.js – gleiche Routen erkennen und vergleichen (Rangliste)
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.1 (2026-11-29)
  *
  * Idee (Christof 2026-11-19): Läufe oder Radfahrten auf immer derselben Strecke (z. B. der
  * Arbeitsweg) zusammenfassen und die Zeiten vergleichen, wie Segmente bei Strava, aber für
@@ -19,6 +19,7 @@
  * zählt nicht, damit der Vergleich fair ist. Die Gesamtzeit steht klein daneben.
  * Name: „Start → Ziel“ bzw. „Runde ab …“ aus der Ortsliste (touren.js), änderbar
  * (Korrektur „routenname“ im Blatt „Touren“, Schlüssel = activityId der ersten Fahrt).
+ * Ab 0.16.1: „Umbenennen“ steht oben (nicht mehr unter der Rangliste) und nutzt dialogFrage statt prompt().
  * Nutzt Funktionen und Konstanten aus app.js, karte.js und touren.js.
  */
 'use strict';
@@ -262,6 +263,7 @@ function ansichtRoute() {
     <span class="detail-marke" aria-hidden="true"></span>
     <div><h1>${esc(r.name)}</h1>
     <span class="leise">${SPORT_NAME[r.sportart]} · ${r.runde ? 'Rundtour · ' : ''}${km(r.km)} · ${r.fahrten.length}× seit ${Math.min(...jahre)}</span></div>
+    <button type="button" class="knopf klein" data-route-aktion="umbenennen" style="margin-left:auto">Umbenennen</button>
   </header>`;
   html += `<section class="karte karte-detail-rahmen"><div id="route-karte" class="detail-karte" role="region" aria-label="Karte der Route"></div></section>`;
   if (r.beste) {
@@ -293,7 +295,6 @@ function ansichtRoute() {
   html += '</div>';
   const ohneZeit = r.fahrten.filter(a => !(a.min > 0));
   if (ohneZeit.length) html += `<p class="leise klein-text">${ohneZeit.length} ohne Zeit, nicht in der Rangliste.</p>`;
-  html += `<div class="knopfreihe" style="margin-top:12px"><button class="knopf" data-route-aktion="umbenennen">Umbenennen</button></div>`;
   return html;
 }
 
@@ -351,7 +352,7 @@ async function routeKarteNachZeichnen() {
   }
 }
 
-document.addEventListener('click', ereignis => {
+document.addEventListener('click', async ereignis => {
   const ziel = ereignis.target.closest('[data-route-aktion]');
   if (!ziel) return;
   switch (ziel.dataset.routeAktion) {
@@ -361,7 +362,7 @@ document.addEventListener('click', ereignis => {
     case 'umbenennen': {
       const r = routeFinden(zustand.routeSchluessel);
       if (!r) return;
-      const neu = prompt('Name der Route (leer = automatischer Name):', r.name === r.autoName ? '' : r.name);
+      const neu = await dialogFrage('Name der Route (leer lassen = automatischer Name):', { eingabe: r.name === r.autoName ? '' : r.name, ok: 'Speichern' });
       if (neu === null) return;
       tourKorrektur('routenname', r.schluessel, neu.trim(), neu.trim() ? 'Name gespeichert.' : 'Automatischer Name.');
       break;

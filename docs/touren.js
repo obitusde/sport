@@ -1,6 +1,6 @@
 /**
  * touren.js – Mehrtagestouren erkennen und anzeigen
- * Version: 0.15.0 (2026-11-19)
+ * Version: 0.16.1 (2026-11-29)
  *
  * Erkennung (entschieden mit Christof 2026-11-18), nur Wandern oder nur Rad pro Tour:
  * - Etappe = Aktivität von A nach B. Die nächste Etappe beginnt höchstens TOUR_ANSCHLUSS_KM
@@ -34,6 +34,7 @@
  *   Link in den Fotoschatz) und als abschaltbare Ebene „Fotos“ auf der Tour-Karte.
  * Änderungen 0.14.1: Die Tour-Karte lädt nach dem ersten Bild die feinen Spuren (5 m) der
  *   Etappen nach (vorher nur grob, 30 m, und dadurch eckig).
+ * Änderungen 0.16.1: Rückfragen mit dialogFrage statt confirm() (fehlt im WebView der Android-App).
  * Änderungen 0.15.0 (Feedback: Touren bearbeiten, erstellen, löschen; Wanderungen über 2–3 Tage):
  * - Mindestentfernung je Sportart (TOUR_AUSDEHNUNG_KM): Wandern 10 km, Rad 20 km.
  * - „Warum keine Tour?“: Für jede Wanderung und Radfahrt ohne Tour merkt sich die Erkennung den
@@ -830,7 +831,7 @@ function tourHinzufuegen(id, tourSchluessel) {
   return tourKorrekturen(liste, 'Zur Tour hinzugefügt.');
 }
 
-document.addEventListener('click', ereignis => {
+document.addEventListener('click', async ereignis => {
   const ziel = ereignis.target.closest('[data-tour-aktion]');
   if (!ziel) return;
   const t = tourFinden(zustand.tourSchluessel);
@@ -848,7 +849,7 @@ document.addEventListener('click', ereignis => {
       zeichnen();
       break;
     case 'aufloesen':
-      if (!t || !confirm('„' + t.name + '“ ist keine Tour? Sie wird entfernt und nicht wieder vorgeschlagen. Die Aktivitäten bleiben.')) return;
+      if (!t || !(await dialogFrage('„' + t.name + '“ ist keine Tour? Sie wird entfernt und nicht wieder vorgeschlagen. Die Aktivitäten bleiben.', { ok: 'Keine Tour' }))) return;
       // Alle erkannten Etappen merken, damit die Tour auch mit geänderten Regeln nicht wiederkommt
       tourKorrektur('aufgeloest', t.schluessel, t.teile.filter(tt => !tt.manuell).map(tt => tt.x.a.id).join(',') || '1', 'Gemerkt: keine Tour.');
       break;
@@ -856,7 +857,7 @@ document.addEventListener('click', ereignis => {
       tourKorrektur('aufgeloest', ziel.dataset.tour, '', 'Wird wieder als Tour gezeigt.');
       break;
     case 'loeschen': {
-      if (!t || !confirm('Tour „' + t.name + '“ löschen? Die Aktivitäten bleiben.')) return;
+      if (!t || !(await dialogFrage('Tour „' + t.name + '“ löschen? Die Aktivitäten bleiben.', { ok: 'Löschen' }))) return;
       const k = korrekturenAuswerten();
       const liste = [['neu', t.schluessel, '']];
       k.zu.forEach((tour, id) => { if (tour === t.schluessel) liste.push(['zu', id, '']); });
@@ -878,7 +879,7 @@ document.addEventListener('click', ereignis => {
       const id = ziel.dataset.id;
       const e = tourenErgebnis();
       const p = e && e.proAktivitaet.get(id);
-      if (!p || !confirm('Diese Aktivität aus der Tour nehmen?')) return;
+      if (!p || !(await dialogFrage('Diese Aktivität aus der Tour nehmen?', { ok: 'Herausnehmen' }))) return;
       if (p.manuell) tourKorrektur('zu', id, '', 'Aus der Tour genommen.');
       else tourKorrektur('ohne', id, '1', 'Aus der Tour genommen.');
       break;
