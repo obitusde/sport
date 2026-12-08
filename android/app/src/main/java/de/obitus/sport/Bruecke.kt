@@ -1,6 +1,6 @@
 /*
  * Bruecke.kt – Schnittstelle zwischen Web-Oberfläche und Android („window.SportApp“)
- * Version: 0.8.0 (2026-11-18)
+ * Version: 0.17.0 (2026-12-08)
  *
  * Nur für die eigene Seite obitusde.github.io gedacht (MainActivity lädt nichts anderes).
  * Alle Methoden laufen auf einem Hintergrund-Thread des WebViews; Netzwerk-Aufrufe
@@ -8,6 +8,9 @@
  */
 package de.obitus.sport
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import org.json.JSONObject
 
@@ -25,6 +28,7 @@ class Bruecke(private val a: MainActivity) {
     @JavascriptInterface
     fun benachrichtigungenSetzen(json: String): Boolean = try {
         Speicher.benachrichtigungenSetzen(a, json)
+        Wecker.planen(a) // Uhrzeit der Bewegungs-Erinnerung kann sich geändert haben
         true
     } catch (e: Exception) {
         false
@@ -48,6 +52,20 @@ class Bruecke(private val a: MainActivity) {
     /** Liest sofort und überträgt; die Oberfläche bekommt danach window.nativeSchritte(). */
     @JavascriptInterface
     fun schritteAktualisieren() = a.schritteAktualisieren(senden = true)
+
+    /** Öffnet den Android-Dialog „Immer im Hintergrund laufen lassen?“ (Akku nicht einschränken). */
+    @JavascriptInterface
+    fun akkuFreigeben() = a.runOnUiThread {
+        try {
+            a.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + a.packageName)))
+        } catch (e: Exception) {
+            try {
+                a.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (e2: Exception) {
+                a.meldungAnWeb("Bitte in den Android-Einstellungen unter Apps → Sport → Akku auf „Nicht eingeschränkt“ stellen.")
+            }
+        }
+    }
 
     /** Diagnose: Sensor, Berechtigung, Rohwert und gespeicherte Tage als Meldung. */
     @JavascriptInterface
@@ -97,10 +115,20 @@ class Bruecke(private val a: MainActivity) {
     fun vorschau(art: String) {
         Thread {
             val text = try {
-                val m = Pruefung.meldung(a, art, if (art == "erfolge") mapOf("seit" to "1") else emptyMap())
+                val extra = when (art) {
+                    "erfolge" -> mapOf("seit" to "1")
+                    // Vorschau der Bewegungs-Erinnerung: Text immer liefern, mit den echten Schritten von heute
+                    "bewegung" -> mapOf(
+                        "heute" to Schritte.heute(a).toString(),
+                        "schwelle" to (Speicher.benachrichtigungen(a).optJSONObject("bewegung")?.optInt("schritte", 4000) ?: 4000).toString(),
+                        "erzwingen" to "1"
+                    )
+                    else -> emptyMap()
+                }
+                val m = Pruefung.meldung(a, art, extra)
                 if (m == null) "Im Moment gibt es dazu nichts zu melden."
                 else {
-                    Melder.zeigen(a, Melder.KANAL_ZIELE, Melder.ID_TEST, m.first, m.second)
+                    Melder.zeigen(a, if (art == "bewegung") Melder.KANAL_BEWEGUNG else Melder.KANAL_ZIELE, Melder.ID_TEST, m.first, m.second)
                     "Vorschau als Benachrichtigung verschickt."
                 }
             } catch (e: Exception) {

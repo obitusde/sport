@@ -1,6 +1,6 @@
 /**
  * hilfe.js – Erklär-Seite „So funktioniert die App“
- * Version: 0.16.0 (2026-11-29)
+ * Version: 0.17.0 (2026-12-08)
  *
  * Erreichbar über das „?“ in „Form“ und „Erfolge“ sowie über die Einstellungen.
  * Werte wie Ziele und Grenzen werden aus app.js gelesen, damit der Text stimmt,
@@ -82,7 +82,7 @@ function ansichtHilfe() {
     ${abschnitt('Android-App und Benachrichtigungen', `
       <p>Die Android-App zeigt dieselbe Oberfläche wie die Webseite und kann zusätzlich Benachrichtigungen schicken. Sie wird in GitHub gebaut; neue Versionen meldet sie selbst („Update verfügbar“).</p>
       <p><b>Erinnerung:</b> zur eingestellten Zeit, aber nur, wenn ein Wochenziel noch offen ist. <b>Wochenrückblick:</b> Ziele, Serien und Vergleich mit deinem Schnitt; Montag bis Donnerstag über die vergangene Woche, sonst über die laufende. <b>Erfolge:</b> neue Bestzeiten, Bestmarken und Jahres-Abzeichen, sobald neue Aktivitäten importiert sind.</p>
-      <p>Die App prüft etwa alle 30 Minuten im Hintergrund. Einstellen kannst du alles unter Einstellungen → Benachrichtigungen.</p>`)}
+      <p>Die App prüft etwa stündlich im Hintergrund und zusätzlich um 23:55 und zur Zeit der Bewegungs-Erinnerung (Standard 15 Uhr: wenig Schritte und noch keine Aktivität). Damit Android sie nicht ausbremst, unter Einstellungen → Schrittzähler den Akku auf „Freigeben“ stellen. Einstellen kannst du alles unter Einstellungen → Benachrichtigungen.</p>`)}
 
     ${abschnitt('Schritte vom Handy', `
       <p>Die Android-App liest den eingebauten Schrittzähler des Handys. Er zählt ohnehin ständig mit und braucht praktisch keinen Akku; GPS wird nicht verwendet.</p>

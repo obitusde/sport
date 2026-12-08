@@ -1,6 +1,6 @@
 /*
  * Schritte.kt – Schrittzähler des Handys
- * Version: 0.9.0 (2026-11-18)
+ * Version: 0.17.0 (2026-12-08)
  *
  * Liest den Hardware-Schrittzähler (Sensor.TYPE_STEP_COUNTER). Er zählt seit dem letzten
  * Neustart des Handys ständig mit und braucht praktisch keinen Akku. Die App liest ihn
@@ -17,6 +17,11 @@
  * und schickt die Abschnitte der letzten 3 Tage mit. Die Web-App zieht damit die Schritte
  * ab, die während einer aufgezeichneten Garmin-Aktivität gezählt wurden (Alltagsschritte).
  * Übertragung per POST, weil die Abschnitte nicht in eine URL passen.
+ * Ab 0.17.0: Liegt zwischen zwei Messungen eine längere Lücke (über 90 Minuten bis 2 Tage), werden
+ * die Schritte nur auf die Wachzeit (7 bis 23 Uhr) verteilt, nicht gleichmässig über die Nacht.
+ * Das macht Tageswerte und den Abzug für Aktivitäten genauer, wenn der Hintergrund-Job ausfällt.
+ * Der Status meldet zusätzlich die letzte Messung, die Messungen der letzten 24 Stunden und ob
+ * die App von der Akku-Optimierung ausgenommen ist.
  */
 package de.obitus.sport
 
@@ -29,6 +34,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -43,6 +49,10 @@ object Schritte {
     private const val TAGE_SENDEN = 14L
     private const val ABSCHNITTE_TAGE = 4L   // so lange behalten
     private const val ABSCHNITTE_SENDEN = 3L // so viele Tage mitschicken
+    private const val WACH_VON = 7
+    private const val WACH_BIS = 23
+    private const val KURZE_LUECKE_MS = 90 * 60_000L
+    private const val LANGE_LUECKE_MS = 2 * 24 * 3_600_000L
     private const val MAX_PRO_LESEN = 80_000f // mehr ist kein Gehen, sondern ein Fehler
 
     fun erlaubt(c: Context): Boolean =
@@ -98,8 +108,14 @@ object Schritte {
             var neu = roh - letztWert
             if (neu < 0) neu = roh // Neustart des Handys: Zähler begann wieder bei 0
             if (neu in 1f..MAX_PRO_LESEN) {
-                verbuchen(tage, neu.toLong(), letztZeit, jetzt)
-                abschnittMerken(c, letztZeit, jetzt, neu.toLong())
+                val anzahl = neu.toLong()
+                val stuecke = wachStuecke(letztZeit, jetzt)
+                if (stuecke == null) {
+                    verbuchen(tage, anzahl, letztZeit, jetzt)
+                    abschnittMerken(c, letztZeit, jetzt, anzahl)
+                } else {
+                    verteilen(c, tage, anzahl, stuecke)
+                }
             }
         }
         // Alte Tage entfernen
@@ -111,6 +127,42 @@ object Schritte {
             .putString("schritte_tage", tage.toString())
             .apply()
         return roh
+    }
+
+    /**
+     * Wachzeit-Stücke [von, bis] einer längeren Lücke (7 bis 23 Uhr je Tag) oder null, wenn die
+     * Lücke kurz (bis 90 Minuten) oder sehr lang (über 2 Tage, z. B. Handy war aus) ist oder keine
+     * Wachzeit berührt; dann gilt die bisherige Verteilung.
+     */
+    private fun wachStuecke(von: Long, bis: Long): List<Pair<Long, Long>>? {
+        val luecke = bis - von
+        if (luecke <= KURZE_LUECKE_MS || luecke > LANGE_LUECKE_MS) return null
+        val liste = mutableListOf<Pair<Long, Long>>()
+        var tag = Instant.ofEpochMilli(von).atZone(ZONE).toLocalDate()
+        val letzter = Instant.ofEpochMilli(bis).atZone(ZONE).toLocalDate()
+        while (!tag.isAfter(letzter)) {
+            val fensterVon = tag.atTime(WACH_VON, 0).atZone(ZONE).toInstant().toEpochMilli()
+            val fensterBis = tag.atTime(WACH_BIS, 0).atZone(ZONE).toInstant().toEpochMilli()
+            val a = maxOf(von, fensterVon)
+            val b = minOf(bis, fensterBis)
+            if (b > a) liste.add(a to b)
+            tag = tag.plusDays(1)
+        }
+        return if (liste.isEmpty()) null else liste
+    }
+
+    /** Verteilt die Schritte nach Dauer auf die Stücke; das letzte bekommt den Rest. */
+    private fun verteilen(c: Context, tage: JSONObject, anzahl: Long, stuecke: List<Pair<Long, Long>>) {
+        val gesamt = stuecke.sumOf { it.second - it.first }.toDouble()
+        var vergeben = 0L
+        stuecke.forEachIndexed { i, (a, b) ->
+            val n = if (i == stuecke.lastIndex) anzahl - vergeben else Math.round(anzahl * (b - a) / gesamt)
+            vergeben += n
+            if (n <= 0) return@forEachIndexed
+            val k = Instant.ofEpochMilli(a).atZone(ZONE).toLocalDate().toString()
+            tage.put(k, tage.optLong(k, 0) + n)
+            abschnittMerken(c, a, b, n)
+        }
     }
 
     private fun verbuchen(tage: JSONObject, anzahl: Long, von: Long, bis: Long) {
@@ -185,4 +237,20 @@ object Schritte {
         .put("heute", heute(c))
         .put("tage", tage(c))
         .put("gesendet", Speicher.prefs(c).getLong("schritte_gesendet", 0))
+        .put("gelesen", Speicher.prefs(c).getLong("schritte_letzt_zeit", 0))
+        .put("messungen24", messungen24(c))
+        .put("akkuFrei", akkuFrei(c))
+
+    /** Anzahl der Messungen der letzten 24 Stunden (aus den Abschnitten; Wachzeit-Stücke zählen einzeln). */
+    private fun messungen24(c: Context): Int {
+        val grenze = System.currentTimeMillis() - 24 * 3_600_000L
+        val alle = abschnitte(c)
+        var n = 0
+        for (i in 0 until alle.length()) if ((alle.optJSONArray(i)?.optLong(1) ?: 0) >= grenze) n++
+        return n
+    }
+
+    /** true, wenn die App von der Akku-Optimierung ausgenommen („Nicht eingeschränkt“) ist. */
+    fun akkuFrei(c: Context): Boolean =
+        c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
 }

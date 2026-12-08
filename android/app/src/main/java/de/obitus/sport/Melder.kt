@@ -1,9 +1,9 @@
 /*
  * Melder.kt – Benachrichtigungen anzeigen
- * Version: 0.7.0 (2026-11-18)
+ * Version: 0.17.0 (2026-12-08)
  *
- * Drei Kanäle, die man in den Android-Einstellungen auch einzeln abschalten kann:
- * Wochenziele (Erinnerung, Rückblick), Erfolge, App-Updates.
+ * Vier Kanäle (ab 0.17.0 auch „Bewegung“), die man in den Android-Einstellungen auch einzeln abschalten kann:
+ * Wochenziele (Erinnerung, Rückblick), Bewegung, Erfolge, App-Updates.
  */
 package de.obitus.sport
 
@@ -20,12 +20,14 @@ object Melder {
     const val KANAL_ZIELE = "ziele"
     const val KANAL_ERFOLGE = "erfolge"
     const val KANAL_UPDATES = "updates"
+    const val KANAL_BEWEGUNG = "bewegung"
 
     const val ID_ERINNERUNG = 1
     const val ID_RUECKBLICK = 2
     const val ID_ERFOLGE = 3
     const val ID_UPDATE = 4
     const val ID_TEST = 5
+    const val ID_BEWEGUNG = 6
 
     fun kanaeleAnlegen(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
@@ -33,6 +35,8 @@ object Melder {
             .apply { description = "Erinnerung unter der Woche und Wochenrückblick" })
         nm.createNotificationChannel(NotificationChannel(KANAL_ERFOLGE, "Erfolge", NotificationManager.IMPORTANCE_DEFAULT)
             .apply { description = "Neue Bestzeiten, Bestmarken und Abzeichen" })
+        nm.createNotificationChannel(NotificationChannel(KANAL_BEWEGUNG, "Bewegung", NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { description = "Erinnerung am Nachmittag bei wenig Bewegung" })
         nm.createNotificationChannel(NotificationChannel(KANAL_UPDATES, "App-Updates", NotificationManager.IMPORTANCE_LOW)
             .apply { description = "Neue Version der App verfügbar" })
     }

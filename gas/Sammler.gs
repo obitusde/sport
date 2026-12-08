@@ -1,6 +1,6 @@
 /**
  * Sammler.gs – Aktivitäten von Garmin ins Sheet „Aktivitaeten" übernehmen
- * Version: 0.10.0 (2026-11-18)
+ * Version: 0.17.0 (2026-12-08)
  *
  * Funktionen zum Ausführen im Script-Editor:
  * - sammelnTrockenlauf()  Diagnose: holt die Daten, schreibt nichts, loggt nur Zählungen
@@ -26,6 +26,8 @@
  *   Kopfzeile ohne „details“ wird automatisch ergänzt.
  * Änderungen 0.9.0: Nach dem Import werden die GPS-Spuren neuer Aktivitäten geladen
  *   (Spuren.gs, Standard höchstens 60 Sekunden, aus der App 20 Sekunden).
+ * Änderungen 0.17.0: Das Ergebnis enthält auch „geladen“ (Anzahl der von Garmin gelieferten
+ *   Aktivitäten) und „neuesteStart“ (Start der neuesten, lokale Zeit) für die Rückmeldung in der App.
  *
  * Das Sheet „Sport-Daten" legt das Skript beim ersten Lauf selbst an und merkt sich
  * die ID in der Script Property SHEET_ID. Ein bestehendes Sheet kann genutzt werden,
@@ -136,7 +138,7 @@ function statusZeigen() {
  */
 function sammelnIntern_(trocken, optionen) {
   optionen = optionen || {};
-  const ergebnis = { neu: 0, proSportart: {}, ausgeschlossen: 0, fehler: null };
+  const ergebnis = { neu: 0, proSportart: {}, ausgeschlossen: 0, geladen: 0, neuesteStart: '', fehler: null };
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) {
     log_('Ein anderer Lauf ist noch aktiv. Abbruch.');
@@ -148,7 +150,7 @@ function sammelnIntern_(trocken, optionen) {
   const t0 = Date.now();
 
   try {
-    log_('===== Sammler v0.10.0 ' + (trocken ? 'TROCKENLAUF (schreibt nichts)' : 'gestartet') + ' =====');
+    log_('===== Sammler v0.17.0 ' + (trocken ? 'TROCKENLAUF (schreibt nichts)' : 'gestartet') + ' =====');
     const blatt = trocken ? blattOhneAnlegen_() : blatt_();
     const bekannt = bekannteIds_(blatt);
     const voll = bekannt.size === 0;
@@ -163,6 +165,11 @@ function sammelnIntern_(trocken, optionen) {
       aktivitaeten = garminAktivitaeten_(von, datum_(jetzt));
     }
     log_('Von Garmin geladen: ' + aktivitaeten.length);
+    // Rückmeldung für die App: wie viele Aktivitäten Garmin geliefert hat und wann die neueste startete
+    ergebnis.geladen = aktivitaeten.length;
+    aktivitaeten.forEach(function (a) {
+      if (a.startTimeLocal && String(a.startTimeLocal) > ergebnis.neuesteStart) ergebnis.neuesteStart = String(a.startTimeLocal);
+    });
 
     const neu = [];
     const proSportart = {};

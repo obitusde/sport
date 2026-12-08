@@ -1,8 +1,10 @@
 /*
- * PruefJob.kt – Hintergrund-Job (JobScheduler), etwa alle 30 Minuten
- * Version: 0.7.0 (2026-11-18)
+ * PruefJob.kt – Hintergrund-Job (JobScheduler), etwa stündlich
+ * Version: 0.17.0 (2026-12-08)
  *
  * Läuft nur mit Netz, übersteht Neustarts (setPersisted). Die Arbeit macht Pruefung.laufen.
+ * Ab 0.17.0 stündlich statt alle 30 Minuten: Das genügt für die Schritte und schont den Akku;
+ * Android verschiebt häufige Jobs ohnehin. Ergänzt durch den Wecker (Wecker.kt).
  */
 package de.obitus.sport
 
@@ -33,7 +35,7 @@ class PruefJob : JobService() {
 
     companion object {
         private const val ID = 1
-        private const val INTERVALL = 30 * 60 * 1000L
+        private const val INTERVALL = 60 * 60 * 1000L
 
         /** Plant den Job, falls er noch nicht (oder mit anderem Intervall) geplant ist. */
         fun planen(c: Context) {

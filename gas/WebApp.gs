@@ -1,6 +1,6 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.16.0 (2026-11-29)
+ * Version: 0.17.0 (2026-12-08)
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -10,7 +10,7 @@
  * | einstellungen     | Einstellungen aus dem Blatt „Konfiguration“                     |
  * | einstellungSetzen | ändert eine Einstellung (schluessel, wert), liefert alle neu    |
  * | status            | letzter Import, letzter Fehler, Anzahl Aktivitäten             |
- * | sammeln           | holt neue Aktivitäten von Garmin ins Sheet: {neu, proSportart} |
+ * | sammeln           | holt neue Aktivitäten von Garmin ins Sheet: {neu, proSportart, geladen, neuesteStart} |
  * | details           | Zusatzwerte einer Aktivität (id): {id, details: {…}}            |
  * | meldung           | Text einer Benachrichtigung (art, seit), siehe Meldungen.gs      |
  * | schritteSetzen    | Schritte pro Tag vom Handy speichern (daten), siehe Schritte.gs  |
@@ -56,9 +56,10 @@
  * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
  *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
+ * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.16.0';
+const WEBAPP_VERSION = '0.17.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -252,7 +253,7 @@ function aktionAusfuehren_(p) {
     case 'sammeln': {
       const e = sammelnIntern_(false, { mail: false, spurenSekunden: 20 });
       if (e.fehler) throw new Error(e.fehler);
-      return Object.assign(basis, { neu: e.neu, proSportart: e.proSportart });
+      return Object.assign(basis, { neu: e.neu, proSportart: e.proSportart, geladen: e.geladen, neuesteStart: e.neuesteStart });
     }
     default:
       throw new Error('unbekannte aktion: ' + p.aktion);

@@ -1,8 +1,8 @@
 /*
  * Pruefung.kt – Was der Hintergrund-Job bei jedem Lauf prüft
- * Version: 0.8.0 (2026-11-18)
+ * Version: 0.17.0 (2026-12-08)
  *
- * Der Job läuft etwa alle 30 Minuten (Android kann ihn verzögern). Bei jedem Lauf:
+ * Der Job läuft etwa stündlich (Android kann ihn verzögern). Bei jedem Lauf:
  * - Erinnerung / Wochenrückblick: Ist der eingestellte Zeitpunkt dieser Woche erreicht
  *   (höchstens 6 Stunden her) und noch nicht gemeldet, holt die App den Text von der
  *   Web-App (Aktion „meldung“) und zeigt ihn an. Die Web-App liefert keinen Text,
@@ -12,6 +12,9 @@
  * - Update: höchstens einmal pro Tag.
  * - Schritte (ab 0.8.0): Zähler lesen und verbuchen, höchstens alle 2 Stunden an die
  *   Web-App übertragen.
+ * - Bewegungs-Erinnerung (ab 0.17.0): zur eingestellten Uhrzeit (Standard 15 Uhr), wenn heute noch
+ *   zu wenige Schritte gezählt sind und noch keine Aktivität aufgezeichnet ist. Ausgelöst vom
+ *   Wecker (Wecker.kt) oder, falls der verpasst wurde, vom Job; pro Tag höchstens einmal.
  * Die Texte rechnet die Web-App, damit die Logik nur an einer Stelle steht.
  */
 package de.obitus.sport
@@ -43,6 +46,8 @@ object Pruefung {
                 Log.w(TAG, "Schritte fehlgeschlagen: ${ex.message}")
             }
         }
+
+        bewegung(c)
 
         if (Speicher.hatVerbindung(c)) {
             val k = Speicher.benachrichtigungen(c)
@@ -89,6 +94,48 @@ object Pruefung {
             } catch (ex: Exception) {
                 Log.w(TAG, "Update-Prüfung fehlgeschlagen: ${ex.message}")
             }
+        }
+    }
+
+    /** Weckruf (Wecker.kt): Schritte lesen und sofort übertragen, dann die Bewegungs-Erinnerung prüfen. */
+    fun weckruf(c: Context) {
+        if (Schritte.erlaubt(c)) {
+            try {
+                Schritte.aktualisieren(c)
+                if (Speicher.hatVerbindung(c)) Schritte.senden(c)
+            } catch (ex: Exception) {
+                Log.w(TAG, "Schritte beim Weckruf fehlgeschlagen: ${ex.message}")
+            }
+        }
+        bewegung(c)
+    }
+
+    /**
+     * Bewegungs-Erinnerung: Ab der eingestellten Uhrzeit (höchstens 3 Stunden danach), einmal pro Tag.
+     * Liegen heute schon genug Schritte vor, ist nichts zu tun; sonst entscheidet die Web-App
+     * (Aktivität heute vorhanden?) und liefert den Text.
+     */
+    @Synchronized
+    fun bewegung(c: Context) {
+        val e = Speicher.benachrichtigungen(c).optJSONObject("bewegung") ?: return
+        if (!e.optBoolean("an") || !Speicher.hatVerbindung(c) || !Schritte.erlaubt(c)) return
+        val jetzt = ZonedDateTime.now(ZONE)
+        val termin = jetzt.withHour(e.optInt("stunde", 15).coerceIn(0, 23)).truncatedTo(ChronoUnit.HOURS)
+        if (jetzt.isBefore(termin) || Duration.between(termin, jetzt).toHours() >= 3) return
+        val tag = jetzt.toLocalDate().toString()
+        val p = Speicher.prefs(c)
+        if (p.getString("gemeldet_bewegung", "") == tag) return
+        try {
+            Schritte.aktualisieren(c)
+            val heute = Schritte.heute(c)
+            val schwelle = e.optInt("schritte", 4000)
+            if (heute < schwelle) {
+                meldung(c, "bewegung", mapOf("heute" to heute.toString(), "schwelle" to schwelle.toString()))
+                    ?.let { (titel, text) -> Melder.zeigen(c, Melder.KANAL_BEWEGUNG, Melder.ID_BEWEGUNG, titel, text) }
+            }
+            p.edit().putString("gemeldet_bewegung", tag).apply()
+        } catch (ex: Exception) {
+            Log.w(TAG, "Bewegung fehlgeschlagen: ${ex.message}")
         }
     }
 

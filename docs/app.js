@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.16.2 (2026-11-29)
+ * Version: 0.17.0 (2026-12-08)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,10 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.17.0: „Von Garmin holen“ wartet, bis das normale Laden fertig ist (statt still abzubrechen)
+ *   und meldet, wie viele Aktivitäten Garmin geliefert hat und wann die neueste startete. Schritte-Karte:
+ *   letzte Messung, Messungen in 24 Stunden, Akku-Knopf. Benachrichtigungen: Bewegungs-Erinnerung
+ *   (Uhrzeit, Schwelle) samt Vorschau.
  * Änderungen 0.16.1: Eigene Rückfrage-Fenster (dialogFrage) statt der Browser-Dialoge: In der Android-App
  *   (WebView ohne WebChromeClient) liefern diese nichts, darum taten „Umbenennen“, „Keine Tour“, „×“,
  *   „Fotoschatz trennen“ und „Änderungen übernehmen“ dort nichts.
@@ -66,7 +70,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.16.2';
+const APP_VERSION = '0.17.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -319,13 +323,20 @@ async function allesLaden() {
 
 /** Startet den Sammler (Garmin → Sheet), lädt danach neu und meldet das Ergebnis. */
 async function vonGarminHolen() {
-  if (zustand.laedt) return;
+  if (zustand.laedt === 'garmin') { meldung('Garmin wird schon abgefragt …'); return; }
+  // Läuft noch das normale Laden, warten (bis 60 s) statt still abzubrechen
+  if (zustand.laedt) {
+    meldung('Warte, bis die App fertig geladen hat …');
+    for (let i = 0; i < 200 && zustand.laedt; i++) await new Promise(r => setTimeout(r, 300));
+    if (zustand.laedt) { meldung('Die App lädt noch. Bitte gleich nochmal versuchen.'); return; }
+  }
   zustand.laedt = 'garmin';
   zustand.fehler = null;
   zeichnen();
-  let neu;
+  let neu, antwort;
   try {
-    neu = (await api('sammeln')).neu;
+    antwort = await api('sammeln');
+    neu = antwort.neu;
   } catch (e) {
     zustand.laedt = false;
     zustand.fehler = e.message;
@@ -339,9 +350,19 @@ async function vonGarminHolen() {
   if (zustand.fehler) {
     meldung('Fehler: ' + zustand.fehler);
   } else {
-    meldung(neu === 0 ? 'Keine neuen Aktivitäten bei Garmin.'
-      : neu === 1 ? '1 neue Aktivität geholt.' : neu + ' neue Aktivitäten geholt.');
+    // Rückmeldung mit dem, was Garmin geliefert hat (ältere Web-App liefert die Felder nicht)
+    const garmin = typeof antwort.geladen === 'number'
+      ? ' Garmin lieferte ' + antwort.geladen + ' Aktivitäten der letzten 14 Tage' + (antwort.neuesteStart ? ', die neueste vom ' + garminZeit(antwort.neuesteStart) : '') + '.'
+      : '';
+    meldung((neu === 0 ? 'Keine neuen Aktivitäten.'
+      : neu === 1 ? '1 neue Aktivität geholt.' : neu + ' neue Aktivitäten geholt.') + garmin);
   }
+}
+
+/** „2026-12-08 17:53:12“ (lokale Zeit von Garmin) als „8.12. 17:53“. */
+function garminZeit(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(text));
+  return m ? Number(m[3]) + '.' + Number(m[2]) + '. ' + m[4] + ':' + m[5] : String(text);
 }
 
 function ausSpeicherLaden() {
@@ -465,7 +486,11 @@ function schritteHtml() {
     <table class="tabelle">
       <tr><td>Heute gezählt</td><td>${zahlFormat0.format(s.heute || 0)} Schritte</td></tr>
       <tr><td>Tage mit Werten</td><td>${tage}</td></tr>
+      <tr><td>Zuletzt gelesen</td><td>${s.gelesen ? zeitpunkt(new Date(s.gelesen).toISOString()) : '–'}</td></tr>
+      <tr><td>Messungen in 24 Stunden</td><td>${typeof s.messungen24 === 'number' ? s.messungen24 : '–'} <span class="leise">(gut: etwa 24)</span></td></tr>
       <tr><td>Zuletzt übertragen</td><td>${s.gesendet ? zeitpunkt(new Date(s.gesendet).toISOString()) : '–'}</td></tr>
+      ${typeof s.akkuFrei === 'boolean' ? `<tr><td>Akku</td><td>${s.akkuFrei ? 'nicht eingeschränkt ✓'
+        : 'optimiert <button class="knopf klein" data-aktion="akku-freigeben">Freigeben</button>'}</td></tr>` : ''}
     </table>
     <div class="knopfreihe" style="margin-top:12px">
       <button class="knopf" data-aktion="schritte-pruefen">Schrittzähler prüfen</button>
@@ -492,6 +517,8 @@ function benachrichtigungenHtml() {
     `<option value="${i + 1}" ${k[art].tag === i + 1 ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const stundeWahl = (art) => `<select data-nb="${art}.stunde" aria-label="Uhrzeit">${Array.from({ length: 24 }, (_, h) =>
     `<option value="${h}" ${k[art].stunde === h ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select>`;
+  const schwellenWahl = () => `<select data-nb="bewegung.schritte" aria-label="Schritte bis zur Uhrzeit">${[2000, 3000, 4000, 5000, 6000, 8000].map(n =>
+    `<option value="${n}" ${k.bewegung && k.bewegung.schritte === n ? 'selected' : ''}>unter ${zahlFormat0.format(n)} Schritte</option>`).join('')}</select>`;
   const schalter = (art, titel, unter) => `<label class="schalter-zeile">
       <span><b>${titel}</b><small>${unter}</small></span>
       <input type="checkbox" data-nb="${art}.an" ${k[art].an ? 'checked' : ''}>
@@ -504,13 +531,16 @@ function benachrichtigungenHtml() {
     <div class="zeit-wahl ${k.erinnerung.an ? '' : 'aus'}">${tagWahl('erinnerung')} ${stundeWahl('erinnerung')}</div>
     ${schalter('rueckblick', 'Wochenrückblick', 'Ziele, Serien, Vergleich mit deinem Schnitt')}
     <div class="zeit-wahl ${k.rueckblick.an ? '' : 'aus'}">${tagWahl('rueckblick')} ${stundeWahl('rueckblick')}</div>
+    ${k.bewegung ? `${schalter('bewegung', 'Bewegungs-Erinnerung', 'Am Nachmittag, wenn wenig Schritte und noch keine Aktivität')}
+    <div class="zeit-wahl ${k.bewegung.an ? '' : 'aus'}">${stundeWahl('bewegung')} ${schwellenWahl()}</div>` : ''}
     ${schalter('erfolge', 'Erfolge', 'Neue Bestzeiten, Bestmarken und Jahres-Abzeichen nach dem Import')}
     <div class="knopfreihe" style="margin-top:12px">
       <button class="knopf" data-aktion="nb-test">Test</button>
       <button class="knopf" data-aktion="nb-vorschau" data-art="erinnerung">Vorschau Erinnerung</button>
       <button class="knopf" data-aktion="nb-vorschau" data-art="rueckblick">Vorschau Rückblick</button>
+      ${k.bewegung ? '<button class="knopf" data-aktion="nb-vorschau" data-art="bewegung">Vorschau Bewegung</button>' : ''}
     </div>
-    <p class="leise klein-text">Die App prüft etwa alle 30 Minuten. Benachrichtigungen kommen deshalb bis zu einer halben Stunde nach der eingestellten Zeit. Am Montag bis Donnerstag fasst der Rückblick die vergangene Woche zusammen, sonst die laufende.</p>
+    <p class="leise klein-text">Die App prüft etwa stündlich. Benachrichtigungen können deshalb etwas später kommen als eingestellt; die Bewegungs-Erinnerung hat einen eigenen Wecker und kommt meist auf ein paar Minuten genau. Am Montag bis Donnerstag fasst der Rückblick die vergangene Woche zusammen, sonst die laufende.</p>
   </section>`;
 }
 
@@ -1859,6 +1889,7 @@ document.addEventListener('click', async ereignis => {
     case 'nb-test': window.SportApp.testBenachrichtigung(); meldung('Test läuft …'); break;
     case 'nb-vorschau': window.SportApp.vorschau(ziel.dataset.art); meldung('Vorschau wird geholt …'); break;
     case 'nb-erlauben': window.SportApp.benachrichtigungenAnfragen(); break;
+    case 'akku-freigeben': window.SportApp.akkuFreigeben(); break;
     case 'schritte-erlauben': window.SportApp.schritteAnfragen(); break;
     case 'schritte-pruefen': window.SportApp.schritteDiagnose(); meldung('Prüfe Schrittzähler …'); break;
     case 'schritte-senden': window.SportApp.schritteAktualisieren(); meldung('Übertrage Schritte …'); break;

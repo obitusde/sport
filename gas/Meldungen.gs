@@ -1,6 +1,6 @@
 /**
  * Meldungen.gs – Texte für die Benachrichtigungen der Android-App
- * Version: 0.10.0 (2026-11-18)
+ * Version: 0.17.0 (2026-12-08)
  *
  * Aufruf über die Web-App: aktion=meldung&art=<art>
  *   test        feste Test-Meldung (Diagnose der ganzen Kette)
@@ -9,6 +9,7 @@
  *               die vergangene Woche, Freitag bis Sonntag die laufende Woche
  *   erfolge     neue Bestzeiten, Bestmarken und Jahres-Abzeichen von Aktivitäten, die nach
  *               „seit“ (Millisekunden) importiert wurden; null, wenn nichts Neues
+ *   bewegung    (ab 0.17.0) Erinnerung bei wenig Bewegung am Tag, siehe meldungBewegung_
  * Antwort: {meldung: {titel, text}} oder {meldung: null}.
  * Ab 0.8.0 enthält der Rückblick die Schritte (Ø pro Tag der Woche im Vergleich zum
  * Ø der 90 Tage davor), sobald das Handy Schritte geschickt hat.
@@ -40,6 +41,7 @@ function meldung_(p) {
   if (p.art === 'test') {
     return { titel: 'Sport-App', text: 'Test-Benachrichtigung: Die Verbindung zur Web-App funktioniert.' };
   }
+  if (p.art === 'bewegung') return meldungBewegung_(p, new Date());
   const liste = meldungAktivitaeten_();
   const einst = einstellungenLesen_();
   switch (p.art) {
@@ -188,6 +190,37 @@ function meldungErinnerung_(liste, einst, heute) {
   return {
     titel: 'Diese Woche noch offen',
     text: teile.join(' · ') + '\n' + (rest === 1 ? 'Nur noch heute.' : 'Noch ' + rest + ' Tage (mit heute).')
+  };
+}
+
+/**
+ * Bewegungs-Erinnerung (ab 0.17.0): Die App fragt zur eingestellten Uhrzeit (Standard 15 Uhr)
+ * mit den Schritten von heute (p.heute) und der Schwelle (p.schwelle). Es gibt nur dann einen
+ * Text, wenn heute weniger Schritte gezählt wurden und noch keine Aktivität aufgezeichnet ist.
+ * Vorher holt der Server neue Aktivitäten von Garmin (kurz, ohne Spuren), weil der Sammler
+ * sonst nur einmal pro Nacht läuft. p.erzwingen = 1 liefert den Text immer (Vorschau).
+ * Die Antwort enthält nur Zahlen, keine Orte.
+ */
+function meldungBewegung_(p, jetzt) {
+  const erzwingen = String(p.erzwingen) === '1';
+  const schwelle = Number(p.schwelle) || 4000;
+  const heuteSchritte = Math.max(0, Math.round(Number(p.heute) || 0));
+  if (!erzwingen && heuteSchritte >= schwelle) return null;
+  try {
+    sammelnIntern_(false, { mail: false, spurenSekunden: 1 });
+  } catch (e) {
+    log_('Bewegungs-Erinnerung: Garmin-Abruf fehlgeschlagen: ' + e.message);
+  }
+  const schluessel = meldungSchluessel_(jetzt);
+  const heuteAktiv = meldungAktivitaeten_().filter(function (a) {
+    return meldungSchluessel_(a.datum) === schluessel;
+  });
+  if (!erzwingen && heuteAktiv.length) return null;
+  const zahl = function (n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\''); };
+  return {
+    titel: 'Heute noch wenig Bewegung',
+    text: 'Erst ' + zahl(heuteSchritte) + ' Schritte (Ziel mindestens ' + zahl(schwelle) + ') und noch keine Aktivität.\n' +
+      'Ein Spaziergang von 20 Minuten bringt etwa 2\'000 Schritte.'
   };
 }
 
