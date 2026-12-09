@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.17.0 (2026-12-08) – v0.17 Schritte zuverlässiger, Bewegungs-Erinnerung
+Version: 0.17.1 (2026-12-09) – v0.17 Schritte zuverlässiger, Bewegungs-Erinnerung
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -503,6 +503,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.17.1 | 2026-12-09 | Fehler: Die Bewegungs-Erinnerung meldete „0 Schritte“, obwohl der Hintergrund-Versuch nichts gelesen hatte (Android 0.17.1 `Pruefung.bewegung`: nur noch mit frisch gelesenem Stand). Diagnose: `Schritte.kt` merkt jeden Leseversuch (Job/Wecker/Öffnen, geklappt ja/nein, 24 Stunden); die Schritte-Karte zeigt „Leseversuche 24 h: Job 0/8 · Wecker 0/2 · Öffnen 5/5“. Vermutung: Der Schrittsensor liefert im Hintergrund nichts (Messungen kamen nur beim Öffnen). Entscheidung nach den Zahlen: sonst Health Connect lesen |
 | 0.17.0 | 2026-12-08 | v0.17: Schritte zuverlässiger und Bewegungs-Erinnerung. Android 0.17.0 (neue APK nötig): `PruefJob` stündlich, `Wecker.kt` neu (23:55 und Erinnerungszeit, Neuplanung nach Neustart/Update), `Schritte.kt` (Lücken nur über die Wachzeit verteilt; Status mit letzter Messung, Messungen in 24 Stunden, Akku-Ausnahme), `Pruefung.kt` (`weckruf`, `bewegung`), `Speicher.kt` (Einstellung `bewegung`), `Bruecke.kt` (`akkuFreigeben`, Vorschau Bewegung), `Melder.kt` (Kanal „Bewegung“), Manifest (Receiver, Berechtigung für den Akku-Dialog). Web-App 0.17.0: `gas/Meldungen.gs` (`bewegung`), `gas/Sammler.gs`/`gas/WebApp.gs` (`sammeln` liefert `geladen` und `neuesteStart`). Oberfläche 0.17.0: „Von Garmin holen“ wartet statt still abzubrechen und meldet, was Garmin lieferte; Schritte-Karte mit Akku-Knopf und Messzähler; Bewegungs-Erinnerung in den Benachrichtigungen. Offen: Test auf dem Pixel 8 (Messungen in 24 Stunden, nach zwei Tagen „Schritte prüfen“ erneut) |
 | 0.16.2 | 2026-11-29 | Bessere Routennamen (`docs/routen.js`, `docs/touren.js` 0.16.2): „Lausanne Ost → West“ (Himmelsrichtung vom Ortszentrum, wenn Start und Ziel im selben Ort liegen), „Pendelweg A → B“ (beide Enden häufige Orte), Tageszeit („morgens“) und Distanz nur, wenn sonst zwei Routen gleich heißen. Sonst unverändert |
 | 0.16.1 | 2026-11-29 | Fehler: „Umbenennen“ einer Route (und alle Rückfragen mit `confirm`/`prompt`) tat in der Android-App nichts. `dialogFrage()` in `docs/app.js`; `docs/routen.js` (Umbenennen oben, mit Eingabefenster), `docs/touren.js`, `docs/fotos.js`, `docs/style.css`, `docs/sw.js`, `docs/index.html` 0.16.1. Apps Script und Android unverändert |

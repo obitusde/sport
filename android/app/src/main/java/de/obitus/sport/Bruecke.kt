@@ -1,6 +1,6 @@
 /*
  * Bruecke.kt – Schnittstelle zwischen Web-Oberfläche und Android („window.SportApp“)
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.17.1 (2026-12-09)
  *
  * Nur für die eigene Seite obitusde.github.io gedacht (MainActivity lädt nichts anderes).
  * Alle Methoden laufen auf einem Hintergrund-Thread des WebViews; Netzwerk-Aufrufe
@@ -74,7 +74,7 @@ class Bruecke(private val a: MainActivity) {
             val text = try {
                 val sensor = Schritte.sensorVorhanden(a)
                 val erlaubt = Schritte.erlaubt(a)
-                val roh = if (sensor && erlaubt) Schritte.aktualisieren(a) else null
+                val roh = if (sensor && erlaubt) Schritte.aktualisieren(a, "app") else null
                 "Sensor: " + (if (sensor) "ja" else "nein") +
                     " · Berechtigung: " + (if (erlaubt) "ja" else "nein") +
                     " · Zählerstand seit Neustart: " + (roh?.toLong()?.toString() ?: "–") +

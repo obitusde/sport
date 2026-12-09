@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.17.1 (2026-12-09)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,8 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.17.1: Schritte-Karte zeigt, wie viele Leseversuche je Auslöser (Job, Wecker, Öffnen) in 24 Stunden
+ *   geklappt haben.
  * Änderungen 0.17.0: „Von Garmin holen“ wartet, bis das normale Laden fertig ist (statt still abzubrechen)
  *   und meldet, wie viele Aktivitäten Garmin geliefert hat und wann die neueste startete. Schritte-Karte:
  *   letzte Messung, Messungen in 24 Stunden, Akku-Knopf. Benachrichtigungen: Bewegungs-Erinnerung
@@ -70,7 +72,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.17.1';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -488,6 +490,8 @@ function schritteHtml() {
       <tr><td>Tage mit Werten</td><td>${tage}</td></tr>
       <tr><td>Zuletzt gelesen</td><td>${s.gelesen ? zeitpunkt(new Date(s.gelesen).toISOString()) : '–'}</td></tr>
       <tr><td>Messungen in 24 Stunden</td><td>${typeof s.messungen24 === 'number' ? s.messungen24 : '–'} <span class="leise">(gut: etwa 24)</span></td></tr>
+      ${s.versuche ? `<tr><td>Leseversuche 24 h</td><td>${[['job', 'Job'], ['wecker', 'Wecker'], ['app', 'Öffnen']].map(([k, n]) =>
+        n + ' ' + (s.versuche[k] ? s.versuche[k][0] + '/' + s.versuche[k][1] : '0/0')).join(' · ')}</td></tr>` : ''}
       <tr><td>Zuletzt übertragen</td><td>${s.gesendet ? zeitpunkt(new Date(s.gesendet).toISOString()) : '–'}</td></tr>
       ${typeof s.akkuFrei === 'boolean' ? `<tr><td>Akku</td><td>${s.akkuFrei ? 'nicht eingeschränkt ✓'
         : 'optimiert <button class="knopf klein" data-aktion="akku-freigeben">Freigeben</button>'}</td></tr>` : ''}

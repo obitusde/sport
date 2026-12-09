@@ -1,6 +1,6 @@
 /*
  * Schritte.kt – Schrittzähler des Handys
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.17.1 (2026-12-09)
  *
  * Liest den Hardware-Schrittzähler (Sensor.TYPE_STEP_COUNTER). Er zählt seit dem letzten
  * Neustart des Handys ständig mit und braucht praktisch keinen Akku. Die App liest ihn
@@ -20,6 +20,9 @@
  * Ab 0.17.0: Liegt zwischen zwei Messungen eine längere Lücke (über 90 Minuten bis 2 Tage), werden
  * die Schritte nur auf die Wachzeit (7 bis 23 Uhr) verteilt, nicht gleichmässig über die Nacht.
  * Das macht Tageswerte und den Abzug für Aktivitäten genauer, wenn der Hintergrund-Job ausfällt.
+ * Ab 0.17.1 merkt sich die App jeden Leseversuch (Auslöser job/wecker/app, Erfolg ja/nein) der
+ * letzten 24 Stunden; der Status zeigt, wie viele Versuche je Auslöser geklappt haben (Diagnose,
+ * ob der Sensor im Hintergrund überhaupt liefert).
  * Der Status meldet zusätzlich die letzte Messung, die Messungen der letzten 24 Stunden und ob
  * die App von der Akku-Optimierung ausgenommen ist.
  */
@@ -97,8 +100,10 @@ object Schritte {
 
     /** Liest den Zähler und verbucht die neuen Schritte. Liefert den Zählerstand oder null. */
     @Synchronized
-    fun aktualisieren(c: Context): Float? {
-        val roh = zaehlerLesen(c) ?: return null
+    fun aktualisieren(c: Context, quelle: String = "app"): Float? {
+        val roh = zaehlerLesen(c)
+        versuchMerken(c, quelle, roh != null)
+        if (roh == null) return null
         val p = Speicher.prefs(c)
         val jetzt = System.currentTimeMillis()
         val tage = tage(c)
@@ -164,6 +169,41 @@ object Schritte {
             abschnittMerken(c, a, b, n)
         }
     }
+
+    /** Merkt einen Leseversuch [zeit, quelle, 1 = geklappt / 0 = nicht] der letzten 24 Stunden. */
+    private fun versuchMerken(c: Context, quelle: String, ok: Boolean) {
+        val jetzt = System.currentTimeMillis()
+        val alt = try { JSONArray(Speicher.prefs(c).getString("schritte_versuche", "[]") ?: "[]") } catch (e: Exception) { JSONArray() }
+        val neu = JSONArray()
+        for (i in 0 until alt.length()) {
+            val a = alt.optJSONArray(i) ?: continue
+            if (a.optLong(0) >= jetzt - 24 * 3_600_000L) neu.put(a)
+        }
+        neu.put(JSONArray().put(jetzt).put(quelle).put(if (ok) 1 else 0))
+        // höchstens 200 Einträge behalten
+        val gekuerzt = JSONArray()
+        for (i in maxOf(0, neu.length() - 200) until neu.length()) gekuerzt.put(neu.get(i))
+        Speicher.prefs(c).edit().putString("schritte_versuche", gekuerzt.toString()).apply()
+    }
+
+    /** {"job": [geklappt, gesamt], "wecker": [...], "app": [...]} der letzten 24 Stunden. */
+    private fun versuche24(c: Context): JSONObject {
+        val grenze = System.currentTimeMillis() - 24 * 3_600_000L
+        val a = try { JSONArray(Speicher.prefs(c).getString("schritte_versuche", "[]") ?: "[]") } catch (e: Exception) { JSONArray() }
+        val z = JSONObject()
+        for (i in 0 until a.length()) {
+            val v = a.optJSONArray(i) ?: continue
+            if (v.optLong(0) < grenze) continue
+            val q = v.optString(1)
+            val p = z.optJSONArray(q) ?: JSONArray().put(0).put(0).also { z.put(q, it) }
+            p.put(0, p.optInt(0) + v.optInt(2))
+            p.put(1, p.optInt(1) + 1)
+        }
+        return z
+    }
+
+    /** Zeitpunkt der letzten Messung in ms (0 = noch nie). */
+    fun letzteMessung(c: Context): Long = Speicher.prefs(c).getLong("schritte_letzt_zeit", 0)
 
     private fun verbuchen(tage: JSONObject, anzahl: Long, von: Long, bis: Long) {
         val tagVon = Instant.ofEpochMilli(von).atZone(ZONE).toLocalDate()
@@ -239,6 +279,7 @@ object Schritte {
         .put("gesendet", Speicher.prefs(c).getLong("schritte_gesendet", 0))
         .put("gelesen", Speicher.prefs(c).getLong("schritte_letzt_zeit", 0))
         .put("messungen24", messungen24(c))
+        .put("versuche", versuche24(c))
         .put("akkuFrei", akkuFrei(c))
 
     /** Anzahl der Messungen der letzten 24 Stunden (aus den Abschnitten; Wachzeit-Stücke zählen einzeln). */

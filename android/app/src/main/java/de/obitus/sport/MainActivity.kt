@@ -1,6 +1,6 @@
 /*
  * MainActivity.kt – Hülle um die Web-App (GitHub Pages)
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.17.1 (2026-12-09)
  *
  * Zeigt https://obitusde.github.io/sport/ in einem WebView. Die Oberfläche kommt also
  * weiterhin aus /docs und aktualisiert sich ohne neue APK. Über die Brücke „SportApp“
@@ -93,7 +93,7 @@ class MainActivity : Activity() {
         if (!Schritte.erlaubt(this)) return
         Thread {
             try {
-                Schritte.aktualisieren(this)
+                Schritte.aktualisieren(this, "app")
                 val p = Speicher.prefs(this)
                 if (Speicher.hatVerbindung(this) &&
                     (senden || System.currentTimeMillis() - p.getLong("schritte_gesendet", 0) > 10 * 60 * 1000L)) {

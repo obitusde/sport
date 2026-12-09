@@ -1,6 +1,6 @@
 /*
  * Pruefung.kt – Was der Hintergrund-Job bei jedem Lauf prüft
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.17.1 (2026-12-09)
  *
  * Der Job läuft etwa stündlich (Android kann ihn verzögern). Bei jedem Lauf:
  * - Erinnerung / Wochenrückblick: Ist der eingestellte Zeitpunkt dieser Woche erreicht
@@ -15,6 +15,7 @@
  * - Bewegungs-Erinnerung (ab 0.17.0): zur eingestellten Uhrzeit (Standard 15 Uhr), wenn heute noch
  *   zu wenige Schritte gezählt sind und noch keine Aktivität aufgezeichnet ist. Ausgelöst vom
  *   Wecker (Wecker.kt) oder, falls der verpasst wurde, vom Job; pro Tag höchstens einmal.
+ *   Ab 0.17.1 nur mit frisch gelesenem Zählerstand (sonst stand „0 Schritte“ in der Meldung).
  * Die Texte rechnet die Web-App, damit die Logik nur an einer Stelle steht.
  */
 package de.obitus.sport
@@ -40,7 +41,7 @@ object Pruefung {
 
         if (Schritte.erlaubt(c)) {
             try {
-                Schritte.aktualisieren(c)
+                Schritte.aktualisieren(c, "job")
                 if (Speicher.hatVerbindung(c) && jetztMs - p.getLong("schritte_gesendet", 0) > 2 * STUNDE) Schritte.senden(c)
             } catch (ex: Exception) {
                 Log.w(TAG, "Schritte fehlgeschlagen: ${ex.message}")
@@ -101,7 +102,7 @@ object Pruefung {
     fun weckruf(c: Context) {
         if (Schritte.erlaubt(c)) {
             try {
-                Schritte.aktualisieren(c)
+                Schritte.aktualisieren(c, "wecker")
                 if (Speicher.hatVerbindung(c)) Schritte.senden(c)
             } catch (ex: Exception) {
                 Log.w(TAG, "Schritte beim Weckruf fehlgeschlagen: ${ex.message}")
@@ -126,7 +127,9 @@ object Pruefung {
         val p = Speicher.prefs(c)
         if (p.getString("gemeldet_bewegung", "") == tag) return
         try {
-            Schritte.aktualisieren(c)
+            // Nur mit frischem Wert melden: Ohne gelungene Messung wäre „heute“ unbekannt, nicht 0
+            val frisch = System.currentTimeMillis() - Schritte.letzteMessung(c) < 3 * 60_000L
+            if (!frisch && Schritte.aktualisieren(c, "wecker") == null) return
             val heute = Schritte.heute(c)
             val schwelle = e.optInt("schritte", 4000)
             if (heute < schwelle) {
