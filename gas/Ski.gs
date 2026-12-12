@@ -1,0 +1,223 @@
+/**
+ * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
+ * Version: 0.18.0 (2026-12-12)
+ *
+ * Nur Diagnose (diagnoseSki, in der App unter Wartung „Skilifte erkennen“): lädt die Originaldatei
+ * der neuesten Skitage, teilt die Spur nach Zeit in Abfahrt, Lift und Pause ein und loggt NUR
+ * Zahlen (Zeiten, Tempo, Anzahl), keine Orte und keine Koordinaten. Nichts wird gespeichert.
+ * Erst wenn die Erkennung am echten Skitag stimmt (Anzahl Lifte, Abfahrten), kommt sie in die App
+ * (Statistik, Farben auf der Karte).
+ *
+ * Erkennung (nur Ort und Zeit der Punkte, keine Höhe; Lifte können auch abwärts fahren):
+ *   Für jeden Punkt werden die Punkte im Zeitfenster ±SKI_FENSTER_S betrachtet:
+ *   - mittleres Tempo unter SKI_PAUSE_MS: Pause (Stehen, Anstehen, Gehen),
+ *   - Lift: mittleres Tempo zwischen SKI_LIFT_MIN_MS und SKI_LIFT_MAX_MS, gleichmässig
+ *     (Variationskoeffizient der Tempi höchstens SKI_LIFT_CV) und fast geradlinig
+ *     (Luftlinie / Weg mindestens SKI_LIFT_GERADE),
+ *   - sonst Abfahrt (Skifahren).
+ *   Danach: kurze Lücken zwischen Lift-Abschnitten werden Lift, Lift-Abschnitte unter
+ *   SKI_LIFT_MIN_S zählen als Abfahrt. Lücken in der Aufzeichnung über SKI_LUECKE_S zählen als Pause.
+ */
+
+const SKI_FENSTER_S = 30;
+const SKI_PAUSE_MS = 1.0;
+const SKI_LIFT_MIN_MS = 1.2;
+const SKI_LIFT_MAX_MS = 7.5;
+const SKI_LIFT_CV = 0.25;
+const SKI_LIFT_GERADE = 0.85;
+const SKI_LIFT_MIN_S = 120;
+const SKI_LUECKE_S = 15;
+const SKI_FfuellLuecke_S = 25;
+const SKI_ABFAHRT_MIN_S = 60;
+
+/**
+ * Teilt eine Spur [[lat, lon, sekunden], …] in Abschnitte der Art 'ski', 'lift' oder 'pause'.
+ * @return {{abschnitte: Array<{art: string, von: number, bis: number, weg: number}>, vmaxKmh: number}|null}
+ */
+function skiAnalysieren_(rohPunkte) {
+  const p = rohPunkte.filter(function (x) { return x[2] !== null && x[2] !== undefined; });
+  if (p.length < 20) return null;
+  const n = p.length;
+  const t = p.map(function (x) { return x[2]; });
+  // Summen entlang der Spur: Weg, Zeit und v² · dt (nur Intervalle ohne Lücke)
+  const sumD = [0];
+  const sumVV = [0];
+  const sumT = [0];
+  for (let i = 1; i < n; i++) {
+    const dt = t[i] - t[i - 1];
+    const ok = dt > 0 && dt <= SKI_LUECKE_S;
+    const d = ok ? spurAbstand_(p[i - 1], p[i]) : 0;
+    const v = ok ? d / dt : 0;
+    sumD.push(sumD[i - 1] + d);
+    sumVV.push(sumVV[i - 1] + (ok ? v * v * dt : 0));
+    sumT.push(sumT[i - 1] + (ok ? dt : 0));
+  }
+  // Fenster [t - w, t + w] als Indexbereich (zwei Zeiger)
+  const merkmale = function (halb) {
+    const art = new Array(n);
+    const tempo = new Array(n);
+    let lo = 0;
+    let hi = 0;
+    for (let i = 0; i < n; i++) {
+      while (t[lo] < t[i] - halb) lo++;
+      while (hi + 1 < n && t[hi + 1] <= t[i] + halb) hi++;
+      const T = sumT[hi] - sumT[lo];
+      const D = sumD[hi] - sumD[lo];
+      if (T < halb * 0.5) {
+        art[i] = 'pause';
+        tempo[i] = 0;
+        continue;
+      }
+      const mittel = D / T;
+      const varianz = Math.max(0, (sumVV[hi] - sumVV[lo]) / T - mittel * mittel);
+      const cv = mittel > 0 ? Math.sqrt(varianz) / mittel : 0;
+      const gerade = D > 0 ? spurAbstand_(p[lo], p[hi]) / D : 0;
+      tempo[i] = mittel;
+      if (mittel < SKI_PAUSE_MS) art[i] = 'pause';
+      else if (mittel >= SKI_LIFT_MIN_MS && mittel <= SKI_LIFT_MAX_MS && cv <= SKI_LIFT_CV && gerade >= SKI_LIFT_GERADE) art[i] = 'lift';
+      else art[i] = 'ski';
+    }
+    return { art: art, tempo: tempo };
+  };
+  const m = merkmale(SKI_FENSTER_S);
+
+  // Intervalle (i-1 → i) mit Art des Punktes i; Lücken in der Aufzeichnung sind Pause
+  const teile = [];
+  for (let i = 1; i < n; i++) {
+    const dt = t[i] - t[i - 1];
+    if (dt <= 0) continue;
+    const luecke = dt > SKI_LUECKE_S;
+    teile.push({ art: luecke ? 'pause' : m.art[i], von: t[i - 1], bis: t[i], weg: luecke ? 0 : sumD[i] - sumD[i - 1] });
+  }
+  // Gleiche Arten zusammenfassen
+  const zusammen = function (liste) {
+    const aus = [];
+    liste.forEach(function (x) {
+      const l = aus[aus.length - 1];
+      if (l && l.art === x.art) {
+        l.bis = x.bis;
+        l.weg += x.weg;
+      } else {
+        aus.push({ art: x.art, von: x.von, bis: x.bis, weg: x.weg });
+      }
+    });
+    return aus;
+  };
+  let a = zusammen(teile);
+  // Kurze Lücken zwischen zwei Lift-Abschnitten werden Lift
+  a.forEach(function (x, i) {
+    if (x.art !== 'lift' && i > 0 && i < a.length - 1 && a[i - 1].art === 'lift' && a[i + 1].art === 'lift' &&
+        x.bis - x.von < SKI_FUELL_LUECKE_S) x.art = 'lift';
+  });
+  a = zusammen(a);
+  // Zu kurze Lift-Abschnitte sind Abfahrt
+  a.forEach(function (x) { if (x.art === 'lift' && x.bis - x.von < SKI_LIFT_MIN_S) x.art = 'ski'; });
+  a = zusammen(a);
+
+  // Höchstes Tempo auf Abfahrten: Mittel über 5 Sekunden (einzelne GPS-Ausreißer zählen nicht)
+  const kurz = merkmale(2.5);
+  let vmax = 0;
+  const abfahrtsZeit = function (zeit) {
+    for (let k = 0; k < a.length; k++) if (zeit >= a[k].von && zeit <= a[k].bis) return a[k].art === 'ski';
+    return false;
+  };
+  for (let i = 0; i < n; i++) {
+    if (kurz.tempo[i] > vmax && abfahrtsZeit(t[i])) vmax = kurz.tempo[i];
+  }
+  return { abschnitte: a, vmaxKmh: vmax * 3.6 };
+}
+
+/** Lädt die Punkte [[lat, lon, sekunden], …] einer Aktivität aus der Originaldatei (FIT, sonst GPX/TCX). */
+function skiPunkte_(id) {
+  const antwort = garminAbruf_(PFAD_DATEI + id, null, { accept: '*/*', leise: true });
+  if (antwort.getResponseCode() !== 200) throw new Error('HTTP ' + antwort.getResponseCode());
+  let dateien;
+  try {
+    dateien = Utilities.unzip(antwort.getBlob().setContentType('application/zip'));
+  } catch (e) {
+    dateien = [antwort.getBlob()];
+  }
+  let punkte = [];
+  dateien.forEach(function (d) {
+    if (punkte.length) return;
+    const bytes = d.getBytes();
+    if (bytes.length > 12 && bytes[8] === 0x2e && bytes[9] === 0x46 && bytes[10] === 0x49 && bytes[11] === 0x54) {
+      punkte = fitPunkte_(bytes);
+    }
+  });
+  if (!punkte.length) {
+    dateien.forEach(function (d) {
+      if (punkte.length) return;
+      try { punkte = xmlPunkte_(d.getDataAsString('UTF-8')).punkte; } catch (e) { /* keine GPX/TCX */ }
+    });
+  }
+  return punkte;
+}
+
+/** Fasst die Abschnitte in Zahlen zusammen (Minuten, km/h, Anzahl). */
+function skiZusammenfassung_(r) {
+  const z = { skiS: 0, liftS: 0, pauseS: 0, skiM: 0, liftM: 0, lifte: [], abfahrten: [] };
+  r.abschnitte.forEach(function (x) {
+    const s = x.bis - x.von;
+    if (x.art === 'ski') {
+      z.skiS += s;
+      z.skiM += x.weg;
+      if (s >= SKI_ABFAHRT_MIN_S) z.abfahrten.push({ s: s, kmh: s > 0 ? x.weg / s * 3.6 : 0 });
+    } else if (x.art === 'lift') {
+      z.liftS += s;
+      z.liftM += x.weg;
+      z.lifte.push({ s: s, kmh: s > 0 ? x.weg / s * 3.6 : 0 });
+    } else {
+      z.pauseS += s;
+    }
+  });
+  z.skiKmh = z.skiS > 0 ? z.skiM / z.skiS * 3.6 : 0;
+  z.vmaxKmh = r.vmaxKmh;
+  return z;
+}
+
+/** Diagnose: neueste Skitage analysieren und Zahlen loggen (keine Orte, nichts gespeichert). */
+function diagnoseSki(anzahl) {
+  anzahl = anzahl || 3;
+  log_('===== Diagnose Skilifte (neueste ' + anzahl + ' Skitage) =====');
+  const k = aktivitaetenKompakt_();
+  const i = {};
+  k.spalten.forEach(function (name, n) { i[name] = n; });
+  const ski = k.zeilen.filter(function (z) { return z[i.sportart] === 'ski' && z[i.gps] === true; })
+    .sort(function (x, y) { return String(y[i.start]) < String(x[i.start]) ? -1 : 1; })
+    .slice(0, anzahl);
+  if (!ski.length) {
+    log_('Keine Ski-Aktivität mit GPS gefunden.');
+    return;
+  }
+  const min = function (s) { return String(Math.round(s / 60 * 10) / 10).replace('.', ','); };
+  const kmh = function (v) { return String(Math.round(v * 10) / 10).replace('.', ','); };
+  ski.forEach(function (z, n) {
+    const t0 = Date.now();
+    let punkte;
+    try {
+      punkte = skiPunkte_(z[i.id]);
+    } catch (e) {
+      log_((n + 1) + '. ' + String(z[i.start]).substring(0, 10) + ': Datei nicht geladen (' + e.message + ')');
+      return;
+    }
+    const r = skiAnalysieren_(punkte);
+    if (!r) {
+      log_((n + 1) + '. ' + String(z[i.start]).substring(0, 10) + ': zu wenige Punkte mit Zeit (' + punkte.length + ')');
+      return;
+    }
+    const s = skiZusammenfassung_(r);
+    log_((n + 1) + '. ' + String(z[i.start]).substring(0, 10) + ': ' + punkte.length + ' Punkte; Bewegungszeit laut Garmin ' +
+      min((z[i.min] || 0) * 60) + ' min, Gesamtzeit ' + min((z[i.minGesamt] || 0) * 60) + ' min');
+    log_('   Skifahren ' + min(s.skiS) + ' min (Ø ' + kmh(s.skiKmh) + ' km/h, max ' + kmh(s.vmaxKmh) + ' km/h, ' + s.abfahrten.length + ' Abfahrten) · ' +
+      'Lift ' + min(s.liftS) + ' min (' + s.lifte.length + ' Fahrten) · Pause/Gehen ' + min(s.pauseS) + ' min');
+    s.lifte.slice(0, 40).forEach(function (x, j) {
+      log_('   Lift ' + (j + 1) + ': ' + min(x.s) + ' min, Ø ' + kmh(x.kmh) + ' km/h');
+    });
+    s.abfahrten.slice(0, 60).forEach(function (x, j) {
+      log_('   Abfahrt ' + (j + 1) + ': ' + min(x.s) + ' min, Ø ' + kmh(x.kmh) + ' km/h');
+    });
+    log_('   (' + Math.round((Date.now() - t0) / 100) / 10 + ' s)');
+    Utilities.sleep(150);
+  });
+}

@@ -56,10 +56,13 @@
  * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
  *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
+ * Änderungen 0.18.0: Skiregel bei den Sportpunkten (aktivitaetenKompakt_): Für Ski zählt mindestens die
+ *   Bewegungszeit in Minuten als Punkte (Skifahren ist mässig intensiv, Garmins Puls-Minuten sind auf Liften
+ *   und in Pausen tief). Neue Spalten pktGarmin und skiRegel. Wartung „ski“ (diagnoseSki in Ski.gs).
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.17.0';
+const WEBAPP_VERSION = '0.18.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -70,6 +73,7 @@ const WARTUNG = {
   spurenNeu: { text: 'Spuren nachladen (Zeitgeber)', fn: function () { spurenZeitgeberEinrichten(); spurenStand(); } },
   abgleich: { text: 'Abgleich-Diagnose (30 Tage)', fn: function () { diagnoseAbgleich(); } },
   schritte: { text: 'Schritte der letzten Tage prüfen', fn: function () { diagnoseSchritte(); } },
+  ski: { text: 'Skilifte erkennen (3 neueste Skitage)', fn: function () { diagnoseSki(3); } },
   status: { text: 'Status des Sammlers', fn: function () { statusZeigen(); } }
 };
 const PUNKTE_AB_JAHR = 2023;
@@ -129,7 +133,7 @@ const EINSTELLUNGEN = {
 
 /** Spalten der kompakten Aktivitätsliste für die App. */
 const APP_SPALTEN = ['id', 'start', 'sportart', 'typ', 'name', 'km', 'min', 'minGesamt', 'hm', 'puls', 'gps',
-  'pkt', 'pktGeschaetzt', 's1k', 's5k', 's10k', 's21k', 'hmAb', 'ort'];
+  'pkt', 'pktGeschaetzt', 's1k', 's5k', 's10k', 's21k', 'hmAb', 'ort', 'pktGarmin', 'skiRegel'];
 
 // ---------------------------------------------------------------------------
 // Einstieg
@@ -320,6 +324,19 @@ function aktivitaetenKompakt_() {
         }
       }
     }
+    // Skiregel (ab 0.18.0): mindestens die Bewegungszeit in Minuten als Punkte
+    let pktGarmin = null;
+    let skiRegel = false;
+    if (z[i.sportart] === 'ski' && jahr(z) >= PUNKTE_AB_JAHR) {
+      const minSki = zahl(z[i.dauer_min]);
+      const plausibelSki = meldungPlausibel_({ sportart: 'ski', km: zahl(z[i.distanz_km]), min: minSki });
+      if (plausibelSki && minSki && Math.round(minSki) > (pkt || 0)) {
+        pktGarmin = pkt;
+        pkt = Math.round(minSki);
+        skiRegel = true;
+        geschaetzt = false;
+      }
+    }
     const split = function (s) { return typeof s === 'number' && s > 0 ? s : null; };
     return [
       String(z[i.activityId]),
@@ -340,7 +357,9 @@ function aktivitaetenKompakt_() {
       split(d.split10kS),
       split(d.split21kS),
       typeof d.hmAb === 'number' ? d.hmAb : null,
-      d.ort || null
+      d.ort || null,
+      pktGarmin,
+      skiRegel
     ];
   });
   return { spalten: APP_SPALTEN, zeilen: zeilen, punkteAbJahr: PUNKTE_AB_JAHR, punkteFaktoren: faktoren };

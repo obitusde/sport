@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.17.1 (2026-12-09)
+ * Version: 0.18.0 (2026-12-12)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,8 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.18.0: Skiregel bei den Sportpunkten (Server): Detailansicht zeigt „Sportpunkte (Skiregel; Garmin: 89)“.
+ *   Wartungsknopf „Skilifte erkennen“. Karte: Ebene „Pisten & Lifte“ (karte.js).
  * Änderungen 0.17.1: Schritte-Karte zeigt, wie viele Leseversuche je Auslöser (Job, Wecker, Öffnen) in 24 Stunden
  *   geklappt haben.
  * Änderungen 0.17.0: „Von Garmin holen“ wartet, bis das normale Laden fertig ist (statt still abzubrechen)
@@ -72,7 +74,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.17.1';
+const APP_VERSION = '0.18.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -1492,6 +1494,7 @@ const WARTUNG_KNOEPFE = [
   { art: 'spurenNeu', text: 'Spuren nachladen' },
   { art: 'abgleich', text: 'Abgleich-Diagnose' },
   { art: 'schritte', text: 'Schritte prüfen' },
+  { art: 'ski', text: 'Skilifte erkennen' },
   { art: 'status', text: 'Status Sammler' }
 ];
 
@@ -1739,7 +1742,11 @@ function ansichtDetail() {
   if (a.hm) kz.push(kennzahl(zahlFormat0.format(a.hm) + (d.hmAb ? ' / ' + zahlFormat0.format(d.hmAb) : '') + ' m', d.hmAb ? 'Höhenmeter auf / ab' : 'Höhenmeter'));
   if (a.puls) kz.push(kennzahl(a.puls + (d.pulsMax ? ' / ' + d.pulsMax : ''), d.pulsMax ? 'Puls Ø / max' : 'Ø Puls'));
   if (d.kalorien) kz.push(kennzahl(zahlFormat0.format(d.kalorien) + ' kcal', 'Kalorien'));
-  if (typeof a.pkt === 'number') kz.push(kennzahl((a.pktGeschaetzt ? '≈ ' : '') + a.pkt, a.pktGeschaetzt ? 'Sportpunkte (geschätzt)' : 'Sportpunkte'));
+  if (typeof a.pkt === 'number') {
+    const unter = a.skiRegel ? 'Sportpunkte (Skiregel' + (typeof a.pktGarmin === 'number' ? '; Garmin: ' + a.pktGarmin : '') + ')'
+      : a.pktGeschaetzt ? 'Sportpunkte (geschätzt)' : 'Sportpunkte';
+    kz.push(kennzahl((a.pktGeschaetzt ? '≈ ' : '') + a.pkt, unter));
+  }
   if (a.minGesamt && a.min && a.minGesamt - a.min >= 1) kz.push(kennzahl(dauer(a.minGesamt), 'Gesamtzeit'));
   if (d.vMaxMs && !lauf) kz.push(kennzahl(dezimal1.format(d.vMaxMs * 3.6) + ' km/h', 'Max. Geschwindigkeit'));
   html += '<div class="kennzahlen">' + kz.join('') + '</div>';

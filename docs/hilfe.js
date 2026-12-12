@@ -1,6 +1,6 @@
 /**
  * hilfe.js – Erklär-Seite „So funktioniert die App“
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.18.0 (2026-12-12)
  *
  * Erreichbar über das „?“ in „Form“ und „Erfolge“ sowie über die Einstellungen.
  * Werte wie Ziele und Grenzen werden aus app.js gelesen, damit der Text stimmt,
@@ -32,6 +32,7 @@ function ansichtHilfe() {
       </ul>
       <p>Darum zählt eine lange Wanderung oder ein Skitag oft so viel wie mehrere Läufe, ein gemütlicher Spaziergang dagegen wenig.</p>
       <p><b>≈ geschätzt:</b> Hat Garmin für eine Aktivität keine Intensitätsminuten (z. B. ohne Pulsmessung), schätzt die App sie aus der Dauer: Minuten × dein persönlicher Durchschnitt für diese Sportart.</p>
+      <p><b>Ski:</b> Garmins Puls-Minuten sind auf dem Lift und in Pausen tief, ein ganzer Skitag ergäbe zu wenig. Darum zählt für Ski mindestens die <b>Bewegungszeit</b> in Minuten als Punkte (Skifahren ist mässig intensiv). In der Detailansicht steht dann „Skiregel“ und Garmins eigener Wert.</p>
       <p>Sportpunkte gibt es <b>ab 2023</b>. Davor hat Garmin keine Intensitätsminuten gespeichert.</p>`)}
 
     ${abschnitt('Alltagspunkte aus Schritten', `

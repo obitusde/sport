@@ -1,6 +1,6 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.16.0 (2026-11-29)
+ * Version: 0.18.0 (2026-12-12)
  *
  * - Grundkarte: graue Landeskarte von swisstopo (WMTS, Web-Mercator), etwas blasser, damit
  *   die Spuren vorne stehen; umschaltbar auf die farbige Landeskarte oder OpenStreetMap.
@@ -8,6 +8,8 @@
  *   halber Größe gezeigt (schärfer, Schrift nicht übergroß).
  * - Ebene „Wanderwege (Schweiz)“ von swisstopo: zeigt alle offiziellen Wanderwege. Zusammen
  *   mit den eigenen Spuren sieht man, wo man noch nicht gewandert ist.
+ * - Ab 0.18.0: Ebene „Pisten & Lifte“ (OpenSnowMap, OpenStreetMap-Daten, weltweit) für Ski und die große Karte;
+ *   Voreinstellung bei Ski eingeschaltet.
  * - Spuren: grobe Polylines (30 m) aller Aktivitäten von der Web-App (Aktion „spuren“).
  *   Eine Spur kann aus mehreren Teilen bestehen (Leerzeichen dazwischen), wenn der Filter
  *   in Spuren.gs eine Zugfahrt oder einen GPS-Sprung herausgeschnitten hat.
@@ -56,12 +58,14 @@ const KACHELN = {
   wanderwegeWelt: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png',
   veloroutenWelt: 'https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',
   osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  velo: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png'
+  velo: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',
+  pisten: 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'
 };
 /** Voreinstellung der Detail- und Tour-Karte je Sportart, in der Schweiz (ch) und sonst (welt). */
 const KARTE_JE_SPORTART = {
   rad: { ch: { grund: 'grau', velorouten: true }, welt: { grund: 'velo' } },
-  wandern: { ch: { grund: 'grau', wanderwege: true }, welt: { grund: 'osm', wanderwege: true } }
+  wandern: { ch: { grund: 'grau', wanderwege: true }, welt: { grund: 'osm', wanderwege: true } },
+  ski: { ch: { grund: 'grau', pisten: true }, welt: { grund: 'osm', pisten: true } }
 };
 const KARTE_SPORTARTEN = ['wandern', 'rad', 'ski', 'laufen'];
 /** Kräftigere Linienfarben als in der übrigen App, damit die Spuren auf der Karte auffallen. */
@@ -89,6 +93,7 @@ const karteZustand = {
   grundkarte: (() => { try { return localStorage.getItem('sport.grundkarte') || 'grau'; } catch (e) { return 'grau'; } })(),
   wanderwege: false,
   velorouten: false,
+  pisten: false,
   sicht: null,        // {mitte, zoom} der letzten Ansicht
   spuren: null,       // [{id, sportart, jahr, datum, pfad, teile}]
   offen: null,        // Aktivitäten, deren Spur noch geladen oder neu berechnet wird
@@ -183,7 +188,7 @@ function karteWahl(sportart, schweiz) {
   const vor = (KARTE_JE_SPORTART[sportart] || {})[bereich] || { grund: schweiz ? karteZustand.grundkarte : 'osm' };
   let gespeichert = null;
   try { gespeichert = JSON.parse(localStorage.getItem('sport.karte.' + sportart + '.' + bereich) || 'null'); } catch (e) { /* egal */ }
-  return Object.assign({ grund: 'grau', wanderwege: false, velorouten: false }, vor, gespeichert || {});
+  return Object.assign({ grund: 'grau', wanderwege: false, velorouten: false, pisten: false }, vor, gespeichert || {});
 }
 
 /**
@@ -208,11 +213,15 @@ function kartenEbenen(karte, optionen) {
     wanderwege: schweiz ? kachelEbene(KACHELN.wanderwege, { opacity: 0.9, attribution: 'Wanderwege © swisstopo' }) : kachelEbene(KACHELN.wanderwegeWelt, welt),
     velorouten: schweiz ? kachelEbene(KACHELN.velorouten, { opacity: 0.9, attribution: 'Velorouten © swisstopo, ASTRA' }) : kachelEbene(KACHELN.veloroutenWelt, welt)
   };
+  // Pisten und Lifte nur bei Ski und auf der großen Karte
+  if (!sportart || sportart === 'ski') {
+    zusatz.pisten = kachelEbene(KACHELN.pisten, { maxNativeZoom: 18, opacity: 0.9, attribution: 'Pisten © OpenSnowMap.org, OpenStreetMap-Mitwirkende' });
+  }
   const wahl = sportart ? karteWahl(sportart, schweiz)
-    : { grund: karteZustand.grundkarte, wanderwege: karteZustand.wanderwege, velorouten: karteZustand.velorouten };
+    : { grund: karteZustand.grundkarte, wanderwege: karteZustand.wanderwege, velorouten: karteZustand.velorouten, pisten: karteZustand.pisten };
   (grundkarten[wahl.grund] || grundkarten.grau || grundkarten.osm).addTo(karte);
   Object.keys(zusatz).forEach(k => { if (wahl[k]) zusatz[k].addTo(karte); });
-  const zusatzNamen = sportart ? { wanderwege: 'Wanderwege', velorouten: 'Velorouten' } : { wanderwege: 'Wanderwege (Schweiz)', velorouten: 'Velorouten (Schweiz)' };
+  const zusatzNamen = sportart ? { wanderwege: 'Wanderwege', velorouten: 'Velorouten', pisten: 'Pisten & Lifte' } : { wanderwege: 'Wanderwege (Schweiz)', velorouten: 'Velorouten (Schweiz)', pisten: 'Pisten & Lifte' };
   L.control.layers(
     Object.fromEntries(Object.keys(grundkarten).map(k => [namen[k], grundkarten[k]])),
     Object.fromEntries(Object.keys(zusatz).map(k => [zusatzNamen[k], zusatz[k]]))
