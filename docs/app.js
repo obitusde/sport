@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.18.0 (2026-12-12)
+ * Version: 0.19.0 (2026-12-16)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,9 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.19.0: Ski (a.ski vom Server): Skizeit, Zeit im Lift, Pause/Gehen, Abfahrten, Lifte sowie Tempo und
+ *   Höchsttempo nur auf Abfahrten in der Detailansicht; Listen zeigen Skizeit und Tempo ohne Lifte. Die Skiregel
+ *   der Sportpunkte nimmt die Skizeit. Wartungsknopf „Ski nachrechnen“.
  * Änderungen 0.18.0: Skiregel bei den Sportpunkten (Server): Detailansicht zeigt „Sportpunkte (Skiregel; Garmin: 89)“.
  *   Wartungsknopf „Skilifte erkennen“. Karte: Ebene „Pisten & Lifte“ (karte.js).
  * Änderungen 0.17.1: Schritte-Karte zeigt, wie viele Leseversuche je Auslöser (Job, Wecker, Öffnen) in 24 Stunden
@@ -74,7 +77,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.18.0';
+const APP_VERSION = '0.19.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -983,6 +986,7 @@ function zeitraum(start, ende) {
 
 /** Tempo einer Aktivität: Pace (Laufen, Wandern), km/h (Rad, Ski), Zeit pro 100 m (Schwimmen). */
 function tempoText(a) {
+  if (a.sportart === 'ski' && Array.isArray(a.ski) && a.ski[5] > 0) return dezimal1.format(a.ski[5]) + ' km/h (Abfahrten)';
   if (!a.km || !a.min || a.km < 0.05 || a.unplausibel) return '';
   if (a.sportart === 'schwimmen') return zeitAusSekunden(a.min * 60 / (a.km * 10)) + ' /100 m';
   if (a.sportart === 'laufen' || a.sportart === 'wandern') return pace(a.min * 60 / a.km);
@@ -992,7 +996,8 @@ function tempoText(a) {
 function wertListe(a) {
   const teile = [];
   if (a.km) teile.push(km(a.km));
-  if (a.min) teile.push(dauer(a.min));
+  if (a.sportart === 'ski' && Array.isArray(a.ski)) teile.push(dauer(a.ski[0]) + ' Ski');
+  else if (a.min) teile.push(dauer(a.min));
   if (tempoText(a)) teile.push(tempoText(a));
   if (a.hm) teile.push(zahlFormat0.format(a.hm) + ' hm');
   return teile.join(' · ');
@@ -1495,6 +1500,7 @@ const WARTUNG_KNOEPFE = [
   { art: 'abgleich', text: 'Abgleich-Diagnose' },
   { art: 'schritte', text: 'Schritte prüfen' },
   { art: 'ski', text: 'Skilifte erkennen' },
+  { art: 'skiNeu', text: 'Ski nachrechnen' },
   { art: 'status', text: 'Status Sammler' }
 ];
 
@@ -1733,8 +1739,17 @@ function ansichtDetail() {
   // Kennzahlen
   const kz = [];
   if (a.km) kz.push(kennzahl(km(a.km), 'Distanz'));
-  if (a.min) kz.push(kennzahl(dauer(a.min), 'Bewegungszeit'));
-  if (a.km && a.min) {
+  const ski = a.sportart === 'ski' && Array.isArray(a.ski) ? a.ski : null;
+  if (ski) {
+    // Ski: Garmins Bewegungszeit enthält die Liftfahrten; hier getrennt nach Skifahren, Lift und Pause
+    kz.push(kennzahl(dauer(ski[0]), 'Skifahren'));
+    kz.push(kennzahl(dauer(ski[1]), 'Im Lift'));
+    kz.push(kennzahl(dauer(ski[2]), 'Pause / Gehen'));
+    kz.push(kennzahl(ski[3] + ' / ' + ski[4], 'Abfahrten / Lifte'));
+    kz.push(kennzahl(dezimal1.format(ski[5]) + ' km/h', 'Ø Tempo auf Abfahrten'));
+    kz.push(kennzahl(dezimal1.format(ski[6]) + ' km/h', 'Max. Tempo (ohne Lifte)'));
+  } else if (a.min) kz.push(kennzahl(dauer(a.min), 'Bewegungszeit'));
+  if (a.km && a.min && !ski) {
     if (a.sportart === 'schwimmen') kz.push(kennzahl(zeitAusSekunden(a.min * 60 / (a.km * 10)) + ' /100 m', 'Ø Tempo'));
     else if (lauf) kz.push(kennzahl(pace(a.min * 60 / a.km), 'Ø Pace'));
     else kz.push(kennzahl(dezimal1.format(a.km / (a.min / 60)) + ' km/h', 'Ø Geschwindigkeit'));
@@ -1743,12 +1758,12 @@ function ansichtDetail() {
   if (a.puls) kz.push(kennzahl(a.puls + (d.pulsMax ? ' / ' + d.pulsMax : ''), d.pulsMax ? 'Puls Ø / max' : 'Ø Puls'));
   if (d.kalorien) kz.push(kennzahl(zahlFormat0.format(d.kalorien) + ' kcal', 'Kalorien'));
   if (typeof a.pkt === 'number') {
-    const unter = a.skiRegel ? 'Sportpunkte (Skiregel' + (typeof a.pktGarmin === 'number' ? '; Garmin: ' + a.pktGarmin : '') + ')'
+    const unter = a.skiRegel ? 'Sportpunkte (Skiregel: ' + (a.skiRegel === 'skizeit' ? 'Skizeit' : 'Bewegungszeit') + (typeof a.pktGarmin === 'number' ? '; Garmin: ' + a.pktGarmin : '') + ')'
       : a.pktGeschaetzt ? 'Sportpunkte (geschätzt)' : 'Sportpunkte';
     kz.push(kennzahl((a.pktGeschaetzt ? '≈ ' : '') + a.pkt, unter));
   }
   if (a.minGesamt && a.min && a.minGesamt - a.min >= 1) kz.push(kennzahl(dauer(a.minGesamt), 'Gesamtzeit'));
-  if (d.vMaxMs && !lauf) kz.push(kennzahl(dezimal1.format(d.vMaxMs * 3.6) + ' km/h', 'Max. Geschwindigkeit'));
+  if (d.vMaxMs && !lauf && !ski) kz.push(kennzahl(dezimal1.format(d.vMaxMs * 3.6) + ' km/h', 'Max. Geschwindigkeit'));
   html += '<div class="kennzahlen">' + kz.join('') + '</div>';
   html += fotosHtml(aktivitaetFotos(a), null);
 

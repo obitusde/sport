@@ -1,6 +1,6 @@
 /**
  * hilfe.js – Erklär-Seite „So funktioniert die App“
- * Version: 0.18.0 (2026-12-12)
+ * Version: 0.19.0 (2026-12-16)
  *
  * Erreichbar über das „?“ in „Form“ und „Erfolge“ sowie über die Einstellungen.
  * Werte wie Ziele und Grenzen werden aus app.js gelesen, damit der Text stimmt,
@@ -32,7 +32,7 @@ function ansichtHilfe() {
       </ul>
       <p>Darum zählt eine lange Wanderung oder ein Skitag oft so viel wie mehrere Läufe, ein gemütlicher Spaziergang dagegen wenig.</p>
       <p><b>≈ geschätzt:</b> Hat Garmin für eine Aktivität keine Intensitätsminuten (z. B. ohne Pulsmessung), schätzt die App sie aus der Dauer: Minuten × dein persönlicher Durchschnitt für diese Sportart.</p>
-      <p><b>Ski:</b> Garmins Puls-Minuten sind auf dem Lift und in Pausen tief, ein ganzer Skitag ergäbe zu wenig. Darum zählt für Ski mindestens die <b>Bewegungszeit</b> in Minuten als Punkte (Skifahren ist mässig intensiv). In der Detailansicht steht dann „Skiregel“ und Garmins eigener Wert.</p>
+      <p><b>Ski:</b> Garmins Puls-Minuten sind auf dem Lift und in Pausen tief, ein ganzer Skitag ergäbe zu wenig. Darum zählt für Ski mindestens die <b>Skizeit</b> in Minuten als Punkte (Skifahren ist mässig intensiv). Garmins Bewegungszeit enthält die Liftfahrten, deshalb erkennt die App Lifte, Abfahrten und Pausen selbst aus der Spur (nach Tempo: ein Lift fährt gleichmässig und fast geradlinig; Lifte zählen nicht). In der Detailansicht stehen Skizeit, Lift, Pause, Anzahl Abfahrten und Lifte sowie das Tempo nur auf Abfahrten. Ohne diese Auswertung zählt vorläufig die Bewegungszeit; die Auswertung läuft beim Import und nachträglich über Optionen → Wartung → „Ski nachrechnen“.</p>
       <p>Sportpunkte gibt es <b>ab 2023</b>. Davor hat Garmin keine Intensitätsminuten gespeichert.</p>`)}
 
     ${abschnitt('Alltagspunkte aus Schritten', `

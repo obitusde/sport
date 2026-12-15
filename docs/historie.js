@@ -1,6 +1,6 @@
 /**
  * historie.js – Ansicht „Historie“: alle Aktivitäten durchsuchen und filtern
- * Version: 0.16.0 (2026-11-29)
+ * Version: 0.19.0 (2026-12-16)
  *
  * Suche (Name, Ort, Sportart, Jahr; Umlaute egal), Filter nach Sportart, Jahr, Ort und
  * Länge, Sortierung nach Datum, Distanz, Höhenmeter oder Dauer. Oben eine Summe der
@@ -51,6 +51,7 @@ function suchText(text) {
 
 /** Geschwindigkeit in km/h zum Sortieren (ohne Distanz oder Zeit: -1, steht dann am Ende). */
 function tempoWert(a) {
+  if (a.sportart === 'ski' && Array.isArray(a.ski) && a.ski[5] > 0) return a.ski[5]; // Ø auf Abfahrten, ohne Lifte
   return a.km >= 0.05 && a.min > 0 && !a.unplausibel ? a.km / (a.min / 60) : -1;
 }
 

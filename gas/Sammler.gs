@@ -1,6 +1,6 @@
 /**
  * Sammler.gs – Aktivitäten von Garmin ins Sheet „Aktivitaeten" übernehmen
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.19.0 (2026-12-16)
  *
  * Funktionen zum Ausführen im Script-Editor:
  * - sammelnTrockenlauf()  Diagnose: holt die Daten, schreibt nichts, loggt nur Zählungen
@@ -26,6 +26,8 @@
  *   Kopfzeile ohne „details“ wird automatisch ergänzt.
  * Änderungen 0.9.0: Nach dem Import werden die GPS-Spuren neuer Aktivitäten geladen
  *   (Spuren.gs, Standard höchstens 60 Sekunden, aus der App 20 Sekunden).
+ * Änderungen 0.19.0: Nach den Spuren werden neue Skitage ausgewertet (skiNachrechnen in Ski.gs, höchstens
+ *   3 Tage und 20 Sekunden pro Lauf).
  * Änderungen 0.17.0: Das Ergebnis enthält auch „geladen“ (Anzahl der von Garmin gelieferten
  *   Aktivitäten) und „neuesteStart“ (Start der neuesten, lokale Zeit) für die Rückmeldung in der App.
  *
@@ -209,6 +211,11 @@ function sammelnIntern_(trocken, optionen) {
         spurenNachladen(optionen.spurenSekunden || 60, 30);
       } catch (spurFehler) {
         log_('Spuren konnten nicht geladen werden: ' + spurFehler.message);
+      }
+      try {
+        skiNachrechnen(20, 3);
+      } catch (skiFehler) {
+        log_('Skitage konnten nicht ausgewertet werden: ' + skiFehler.message);
       }
       props.setProperties({
         LETZTER_IMPORT: Utilities.formatDate(jetzt, ZEITZONE, 'yyyy-MM-dd HH:mm:ss'),

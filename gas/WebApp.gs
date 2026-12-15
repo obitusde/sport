@@ -1,6 +1,6 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.19.0 (2026-12-16)
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -56,13 +56,17 @@
  * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
  *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
+ * Änderungen 0.19.0: Skiregel nimmt die Skizeit statt der Bewegungszeit (Garmin zählt die Liftfahrten zur
+ *   Bewegungszeit); skiRegel ist jetzt 'skizeit' | 'bewegung' (ohne Skizeit des Tages) | false. Neue Spalte „ski“
+ *   = [Skizeit min, Lift min, Pause min, Abfahrten, Lifte, Ø km/h Abfahrt, max km/h, Ski-km] aus dem Blatt „Ski“
+ *   (Ski.gs) oder null. Wartung „skiNeu“ (Ski nachrechnen).
  * Änderungen 0.18.0: Skiregel bei den Sportpunkten (aktivitaetenKompakt_): Für Ski zählt mindestens die
  *   Bewegungszeit in Minuten als Punkte (Skifahren ist mässig intensiv, Garmins Puls-Minuten sind auf Liften
  *   und in Pausen tief). Neue Spalten pktGarmin und skiRegel. Wartung „ski“ (diagnoseSki in Ski.gs).
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.18.0';
+const WEBAPP_VERSION = '0.19.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -74,6 +78,7 @@ const WARTUNG = {
   abgleich: { text: 'Abgleich-Diagnose (30 Tage)', fn: function () { diagnoseAbgleich(); } },
   schritte: { text: 'Schritte der letzten Tage prüfen', fn: function () { diagnoseSchritte(); } },
   ski: { text: 'Skilifte erkennen (3 neueste Skitage)', fn: function () { diagnoseSki(3); } },
+  skiNeu: { text: 'Ski nachrechnen (alle Skitage, bis 4 Minuten)', fn: function () { skiNachrechnen(240); } },
   status: { text: 'Status des Sammlers', fn: function () { statusZeigen(); } }
 };
 const PUNKTE_AB_JAHR = 2023;
@@ -133,7 +138,7 @@ const EINSTELLUNGEN = {
 
 /** Spalten der kompakten Aktivitätsliste für die App. */
 const APP_SPALTEN = ['id', 'start', 'sportart', 'typ', 'name', 'km', 'min', 'minGesamt', 'hm', 'puls', 'gps',
-  'pkt', 'pktGeschaetzt', 's1k', 's5k', 's10k', 's21k', 'hmAb', 'ort', 'pktGarmin', 'skiRegel'];
+  'pkt', 'pktGeschaetzt', 's1k', 's5k', 's10k', 's21k', 'hmAb', 'ort', 'pktGarmin', 'skiRegel', 'ski'];
 
 // ---------------------------------------------------------------------------
 // Einstieg
@@ -280,6 +285,7 @@ function aktivitaetenKompakt_() {
     }
   };
   const details = werte.map(function (z) { return json(z[i.details]); });
+  const skiTage = skiLesen_(); // Zusammenfassungen je Skitag (Ski.gs)
   const jahr = function (z) {
     return z[i.start] instanceof Date ? z[i.start].getFullYear() : Number(String(z[i.start]).substring(0, 4));
   };
@@ -324,16 +330,22 @@ function aktivitaetenKompakt_() {
         }
       }
     }
-    // Skiregel (ab 0.18.0): mindestens die Bewegungszeit in Minuten als Punkte
+    // Skiregel: mindestens die Skizeit (ohne Lifte) in Minuten als Punkte; ohne Skizeit des Tages die Bewegungszeit
     let pktGarmin = null;
     let skiRegel = false;
+    let skiAngaben = null;
+    const skiTag = z[i.sportart] === 'ski' ? skiTage[String(z[i.activityId])] : null;
+    if (skiTag && skiTag.status === 'ok') {
+      skiAngaben = [skiTag.ski, skiTag.lift, skiTag.pause, skiTag.abfahrten, skiTag.lifte, skiTag.vSki, skiTag.vMax, skiTag.km];
+    }
     if (z[i.sportart] === 'ski' && jahr(z) >= PUNKTE_AB_JAHR) {
-      const minSki = zahl(z[i.dauer_min]);
-      const plausibelSki = meldungPlausibel_({ sportart: 'ski', km: zahl(z[i.distanz_km]), min: minSki });
+      const minBewegung = zahl(z[i.dauer_min]);
+      const minSki = skiAngaben ? Number(skiAngaben[0]) : minBewegung;
+      const plausibelSki = meldungPlausibel_({ sportart: 'ski', km: zahl(z[i.distanz_km]), min: minBewegung });
       if (plausibelSki && minSki && Math.round(minSki) > (pkt || 0)) {
         pktGarmin = pkt;
         pkt = Math.round(minSki);
-        skiRegel = true;
+        skiRegel = skiAngaben ? 'skizeit' : 'bewegung';
         geschaetzt = false;
       }
     }
@@ -359,7 +371,8 @@ function aktivitaetenKompakt_() {
       typeof d.hmAb === 'number' ? d.hmAb : null,
       d.ort || null,
       pktGarmin,
-      skiRegel
+      skiRegel,
+      skiAngaben
     ];
   });
   return { spalten: APP_SPALTEN, zeilen: zeilen, punkteAbJahr: PUNKTE_AB_JAHR, punkteFaktoren: faktoren };

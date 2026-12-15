@@ -1,12 +1,17 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.18.1 (2026-12-15)
+ * Version: 0.19.0 (2026-12-16)
  *
- * Nur Diagnose (diagnoseSki, in der App unter Wartung „Skilifte erkennen“): lädt die Originaldatei
- * der neuesten Skitage, teilt die Spur nach Zeit in Abfahrt, Lift und Pause ein und loggt NUR
- * Zahlen (Zeiten, Tempo, Anzahl), keine Orte und keine Koordinaten. Nichts wird gespeichert.
- * Erst wenn die Erkennung am echten Skitag stimmt (Anzahl Lifte, Abfahrten), kommt sie in die App
- * (Statistik, Farben auf der Karte).
+ * Diagnose (diagnoseSki, App: Wartung „Skilifte erkennen“): lädt die Originaldatei der neuesten Skitage,
+ * teilt die Spur nach Zeit in Abfahrt, Lift und Pause ein und loggt NUR Zahlen (Zeiten, Tempo,
+ * Anzahl), keine Orte und keine Koordinaten.
+ * Ab 0.19.0 wird das Ergebnis je Skitag im Blatt „Ski“ gespeichert (skiNachrechnen; sammeln()
+ * rechnet neue Skitage mit, die Wartung „Ski nachrechnen“ holt ältere nach). Die App zeigt Skizeit,
+ * Liftzeit, Pause, Abfahrten, Lifte und das Tempo nur auf Abfahrten; die Skiregel der Sportpunkte
+ * nimmt die Skizeit (Lifte zählen nicht). Befund der Diagnose vom 15.12.: Garmins Bewegungszeit
+ * enthält die Liftfahrten (Skifahren + Lift = Bewegungszeit auf 1–3 %).
+ * Blatt „Ski“: activityId, start, status (ok | keine), ski_min, lift_min, pause_min, abfahrten, lifte,
+ * ski_km, v_ski_kmh, v_max_kmh, version.
  *
  * Erkennung (nur Ort und Zeit der Punkte, keine Höhe; Lifte können auch abwärts fahren):
  *   Für jeden Punkt werden die Punkte im Zeitfenster ±SKI_FENSTER_S betrachtet:
@@ -28,7 +33,13 @@ const SKI_LIFT_GERADE = 0.85;
 const SKI_LIFT_MIN_S = 120;
 const SKI_LUECKE_S = 15;
 const SKI_FUELL_LUECKE_S = 25;
-const SKI_ABFAHRT_MIN_S = 60;
+const SKI_ABFAHRT_MIN_S = 120;   // eine Abfahrt dauert mindestens so lange …
+const SKI_ABFAHRT_MIN_KMH = 12;  // … und ist im Schnitt mindestens so schnell (sonst Flachstück/Schieben)
+const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist ein GPS-Sprung
+const SKI_VERSION = 1;
+const BLATT_SKI = 'Ski';
+const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',
+  'ski_km', 'v_ski_kmh', 'v_max_kmh', 'version'];
 
 /**
  * Teilt eine Spur [[lat, lon, sekunden], …] in Abschnitte der Art 'ski', 'lift' oder 'pause'.
@@ -45,8 +56,12 @@ function skiAnalysieren_(rohPunkte) {
   const sumT = [0];
   for (let i = 1; i < n; i++) {
     const dt = t[i] - t[i - 1];
-    const ok = dt > 0 && dt <= SKI_LUECKE_S;
-    const d = ok ? spurAbstand_(p[i - 1], p[i]) : 0;
+    let ok = dt > 0 && dt <= SKI_LUECKE_S;
+    let d = ok ? spurAbstand_(p[i - 1], p[i]) : 0;
+    if (ok && d / dt > SKI_TEMPO_MAX_MS) {
+      ok = false; // GPS-Sprung: dieses Stück zählt weder für Weg noch für Zeit
+      d = 0;
+    }
     const v = ok ? d / dt : 0;
     sumD.push(sumD[i - 1] + d);
     sumVV.push(sumVV[i - 1] + (ok ? v * v * dt : 0));
@@ -162,7 +177,8 @@ function skiZusammenfassung_(r) {
     if (x.art === 'ski') {
       z.skiS += s;
       z.skiM += x.weg;
-      if (s >= SKI_ABFAHRT_MIN_S) z.abfahrten.push({ s: s, kmh: s > 0 ? x.weg / s * 3.6 : 0 });
+      const kmhAbf = s > 0 ? x.weg / s * 3.6 : 0;
+      if (s >= SKI_ABFAHRT_MIN_S && kmhAbf >= SKI_ABFAHRT_MIN_KMH) z.abfahrten.push({ s: s, kmh: kmhAbf });
     } else if (x.art === 'lift') {
       z.liftS += s;
       z.liftM += x.weg;
@@ -174,6 +190,81 @@ function skiZusammenfassung_(r) {
   z.skiKmh = z.skiS > 0 ? z.skiM / z.skiS * 3.6 : 0;
   z.vmaxKmh = r.vmaxKmh;
   return z;
+}
+
+// ---------------------------------------------------------------------------
+// Blatt „Ski“: je Skitag gespeichert
+// ---------------------------------------------------------------------------
+
+function skiBlatt_() {
+  const ss = tabelle_();
+  let b = ss.getSheetByName(BLATT_SKI);
+  if (!b) {
+    b = ss.insertSheet(BLATT_SKI);
+    b.getRange('A:B').setNumberFormat('@');
+    b.getRange(1, 1, 1, SKI_SPALTEN.length).setValues([SKI_SPALTEN]).setFontWeight('bold');
+    b.setFrozenRows(1);
+  }
+  return b;
+}
+
+/** Gespeicherte Skitage als {activityId: {status, ski, lift, pause, abfahrten, lifte, km, vSki, vMax}}; leer ohne Blatt. */
+function skiLesen_() {
+  const b = tabelle_().getSheetByName(BLATT_SKI);
+  const aus = {};
+  if (!b || b.getLastRow() < 2) return aus;
+  b.getRange(2, 1, b.getLastRow() - 1, SKI_SPALTEN.length).getValues().forEach(function (z) {
+    if (Number(z[11]) !== SKI_VERSION) return;
+    aus[String(z[0])] = { status: z[2], ski: z[3], lift: z[4], pause: z[5], abfahrten: z[6], lifte: z[7], km: z[8], vSki: z[9], vMax: z[10] };
+  });
+  return aus;
+}
+
+/**
+ * Rechnet Skitage mit GPS nach, die noch nicht im Blatt „Ski“ stehen (neueste zuerst), bis die Zeit
+ * um ist. Netzfehler werden beim nächsten Mal wiederholt, „keine Spur“ wird gemerkt.
+ * @return {{berechnet: number, offen: number}}
+ */
+function skiNachrechnen(sekunden, maxAnzahl) {
+  const t0 = Date.now();
+  sekunden = sekunden || 240;
+  maxAnzahl = maxAnzahl || 1000;
+  const k = aktivitaetenKompakt_();
+  const i = {};
+  k.spalten.forEach(function (name, n) { i[name] = n; });
+  const fertig = skiLesen_();
+  const offen = k.zeilen.filter(function (z) { return z[i.sportart] === 'ski' && z[i.gps] === true && !fertig[String(z[i.id])]; })
+    .sort(function (x, y) { return String(y[i.start]) < String(x[i.start]) ? -1 : 1; });
+  const neu = [];
+  let versuche = 0;
+  for (let n = 0; n < offen.length && versuche < maxAnzahl && Date.now() - t0 < sekunden * 1000; n++) {
+    const z = offen[n];
+    versuche++;
+    let punkte;
+    try {
+      punkte = skiPunkte_(z[i.id]);
+    } catch (e) {
+      log_('Ski: Datei nicht geladen (' + e.message + '), später nochmal');
+      continue;
+    }
+    const r = skiAnalysieren_(punkte);
+    const tag = String(z[i.start]).substring(0, 10);
+    if (!r) {
+      neu.push([String(z[i.id]), tag, 'keine', '', '', '', '', '', '', '', '', SKI_VERSION]);
+      continue;
+    }
+    const s = skiZusammenfassung_(r);
+    const m1 = function (sek) { return Math.round(sek / 6) / 10; };
+    neu.push([String(z[i.id]), tag, 'ok', m1(s.skiS), m1(s.liftS), m1(s.pauseS), s.abfahrten.length, s.lifte.length,
+      Math.round(s.skiM / 100) / 10, Math.round(s.skiKmh * 10) / 10, Math.round(s.vmaxKmh * 10) / 10, SKI_VERSION]);
+  }
+  if (neu.length) {
+    const b = skiBlatt_();
+    b.getRange(b.getLastRow() + 1, 1, neu.length, SKI_SPALTEN.length).setValues(neu);
+  }
+  const rest = offen.length - neu.length;
+  log_('Ski: ' + neu.length + ' Skitage berechnet, offen ' + Math.max(0, rest) + ' (' + Math.round((Date.now() - t0) / 1000) + ' s)');
+  return { berechnet: neu.length, offen: Math.max(0, rest) };
 }
 
 /** Diagnose: neueste Skitage analysieren und Zahlen loggen (keine Orte, nichts gespeichert). */
