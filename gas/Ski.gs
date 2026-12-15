@@ -1,6 +1,6 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.18.0 (2026-12-12)
+ * Version: 0.18.1 (2026-12-15)
  *
  * Nur Diagnose (diagnoseSki, in der App unter Wartung „Skilifte erkennen“): lädt die Originaldatei
  * der neuesten Skitage, teilt die Spur nach Zeit in Abfahrt, Lift und Pause ein und loggt NUR
@@ -27,7 +27,7 @@ const SKI_LIFT_CV = 0.25;
 const SKI_LIFT_GERADE = 0.85;
 const SKI_LIFT_MIN_S = 120;
 const SKI_LUECKE_S = 15;
-const SKI_FfuellLuecke_S = 25;
+const SKI_FUELL_LUECKE_S = 25;
 const SKI_ABFAHRT_MIN_S = 60;
 
 /**

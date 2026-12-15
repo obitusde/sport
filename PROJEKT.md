@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.18.0 (2026-12-12) – v0.18 Ski: Pistenkarte, Skiregel, Lift-Diagnose
+Version: 0.18.1 (2026-12-15) – v0.18 Ski: Pistenkarte, Skiregel, Lift-Diagnose
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -504,6 +504,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.18.1 | 2026-12-15 | Fehler: „Skilifte erkennen“ brach mit „SKI_FUELL_LUECKE_S is not defined“ ab (Tippfehler im Namen der Konstante in `gas/Ski.gs` 0.18.1; mein Test hatte den Fall nicht ausgelöst). Sonst unverändert |
 | 0.18.0 | 2026-12-12 | v0.18 Ski: Ebene „Pisten & Lifte“ (`docs/karte.js` 0.18.0, bei Ski voreingestellt), Skiregel bei den Sportpunkten (`gas/WebApp.gs` 0.18.0: Spalten `pktGarmin`/`skiRegel`; `docs/app.js` 0.18.0 und `docs/hilfe.js` zeigen „Skiregel; Garmin: …“), Lift-Diagnose `gas/Ski.gs` 0.18.0 (neu; Wartung „Skilifte erkennen“ loggt für die 3 neuesten Skitage Zeiten, Tempo und Anzahl, keine Orte). Offen: Ergebnis der Diagnose am Skitag prüfen, dann 0.19 |
 | 0.17.1 | 2026-12-09 | Fehler: Die Bewegungs-Erinnerung meldete „0 Schritte“, obwohl der Hintergrund-Versuch nichts gelesen hatte (Android 0.17.1 `Pruefung.bewegung`: nur noch mit frisch gelesenem Stand). Diagnose: `Schritte.kt` merkt jeden Leseversuch (Job/Wecker/Öffnen, geklappt ja/nein, 24 Stunden); die Schritte-Karte zeigt „Leseversuche 24 h: Job 0/8 · Wecker 0/2 · Öffnen 5/5“. Vermutung: Der Schrittsensor liefert im Hintergrund nichts (Messungen kamen nur beim Öffnen). Entscheidung nach den Zahlen: sonst Health Connect lesen |
 | 0.17.0 | 2026-12-08 | v0.17: Schritte zuverlässiger und Bewegungs-Erinnerung. Android 0.17.0 (neue APK nötig): `PruefJob` stündlich, `Wecker.kt` neu (23:55 und Erinnerungszeit, Neuplanung nach Neustart/Update), `Schritte.kt` (Lücken nur über die Wachzeit verteilt; Status mit letzter Messung, Messungen in 24 Stunden, Akku-Ausnahme), `Pruefung.kt` (`weckruf`, `bewegung`), `Speicher.kt` (Einstellung `bewegung`), `Bruecke.kt` (`akkuFreigeben`, Vorschau Bewegung), `Melder.kt` (Kanal „Bewegung“), Manifest (Receiver, Berechtigung für den Akku-Dialog). Web-App 0.17.0: `gas/Meldungen.gs` (`bewegung`), `gas/Sammler.gs`/`gas/WebApp.gs` (`sammeln` liefert `geladen` und `neuesteStart`). Oberfläche 0.17.0: „Von Garmin holen“ wartet statt still abzubrechen und meldet, was Garmin lieferte; Schritte-Karte mit Akku-Knopf und Messzähler; Bewegungs-Erinnerung in den Benachrichtigungen. Offen: Test auf dem Pixel 8 (Messungen in 24 Stunden, nach zwei Tagen „Schritte prüfen“ erneut) |
