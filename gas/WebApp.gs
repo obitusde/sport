@@ -1,6 +1,6 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.20.0 (2026-12-17)
+ * Version: 0.21.0 (2026-12-18)
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -56,6 +56,7 @@
  * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
  *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
+ * Änderungen 0.21.0: Aktion „spur" liefert zusätzlich „lifte" (Lift-Weg aus dem Blatt „Ski", Ski.gs).
  * Änderungen 0.20.0: Mindestregel für alle Sportarten (Bewegungszeit, bei Ski die Skizeit) statt nur für Ski; die Spalte
  *   skiRegel heißt jetzt regel. Laufziel entfällt (Meldungen.gs).
  * Änderungen 0.19.0: Skiregel nimmt die Skizeit statt der Bewegungszeit (Garmin zählt die Liftfahrten zur
@@ -68,7 +69,7 @@
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.20.0';
+const WEBAPP_VERSION = '0.21.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -245,7 +246,7 @@ function aktionAusfuehren_(p) {
     case 'spuren':
       return Object.assign(basis, spurenFuerKarte_());
     case 'spur':
-      return Object.assign(basis, { id: String(p.id) }, spurFein_(p.id));
+      return Object.assign(basis, { id: String(p.id) }, spurFein_(p.id), { lifte: skiLiftePfad_(p.id) });
     case 'meldung':
       return Object.assign(basis, { meldung: meldung_(p) });
     case 'details':

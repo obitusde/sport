@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.20.0 (2026-12-17)
+ * Version: 0.21.0 (2026-12-18)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,7 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.21.0: Skikarte zeigt die Lifte in anderer Farbe (karte.js).
  * Änderungen 0.20.0: Das Laufziel (Karte, Serie, Abzeichen, Einstellung) ist weg; es bleibt das Aktivziel. Die Punkte heißen
  *   jetzt Aktivminuten (Sportminuten + Alltagsminuten). Jede Aktivität zählt mindestens ihre Bewegungszeit (Server,
  *   Ski: Skizeit); Detailansicht zeigt „Mindestregel; Garmin: …“.
@@ -80,7 +81,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.20.0';
+const APP_VERSION = '0.21.0';
 
 const SPEICHER = {
   url: 'sport.url',

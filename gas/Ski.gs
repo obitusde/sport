@@ -1,6 +1,6 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.19.0 (2026-12-16)
+ * Version: 0.21.0 (2026-12-18)
  *
  * Diagnose (diagnoseSki, App: Wartung „Skilifte erkennen“): lädt die Originaldatei der neuesten Skitage,
  * teilt die Spur nach Zeit in Abfahrt, Lift und Pause ein und loggt NUR Zahlen (Zeiten, Tempo,
@@ -10,6 +10,9 @@
  * Liftzeit, Pause, Abfahrten, Lifte und das Tempo nur auf Abfahrten; die Skiregel der Sportpunkte
  * nimmt die Skizeit (Lifte zählen nicht). Befund der Diagnose vom 15.12.: Garmins Bewegungszeit
  * enthält die Liftfahrten (Skifahren + Lift = Bewegungszeit auf 1–3 %).
+ * Ab 0.21.0 steht zusätzlich der Weg der Lifte (Polyline, 15 m vereinfacht) im Blatt; die Karte der
+ * Detailansicht zeichnet die Lifte in anderer Farbe über die Spur (Aktion „spur“ liefert „lifte“).
+ * Ältere Tage (Version 1) werden von „Ski nachrechnen“ ergänzt.
  * Blatt „Ski“: activityId, start, status (ok | keine), ski_min, lift_min, pause_min, abfahrten, lifte,
  * ski_km, v_ski_kmh, v_max_kmh, version.
  *
@@ -36,10 +39,11 @@ const SKI_FUELL_LUECKE_S = 25;
 const SKI_ABFAHRT_MIN_S = 120;   // eine Abfahrt dauert mindestens so lange …
 const SKI_ABFAHRT_MIN_KMH = 12;  // … und ist im Schnitt mindestens so schnell (sonst Flachstück/Schieben)
 const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist ein GPS-Sprung
-const SKI_VERSION = 1;
+const SKI_VERSION = 2;
+const SKI_LIFT_TOLERANZ_M = 15;  // Vereinfachung des Lift-Wegs (Zellgrenze 50000 Zeichen)
 const BLATT_SKI = 'Ski';
 const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',
-  'ski_km', 'v_ski_kmh', 'v_max_kmh', 'version'];
+  'ski_km', 'v_ski_kmh', 'v_max_kmh', 'version', 'lifte_pfad'];
 
 /**
  * Teilt eine Spur [[lat, lon, sekunden], …] in Abschnitte der Art 'ski', 'lift' oder 'pause'.
@@ -139,7 +143,7 @@ function skiAnalysieren_(rohPunkte) {
   for (let i = 0; i < n; i++) {
     if (kurz.tempo[i] > vmax && abfahrtsZeit(t[i])) vmax = kurz.tempo[i];
   }
-  return { abschnitte: a, vmaxKmh: vmax * 3.6 };
+  return { abschnitte: a, vmaxKmh: vmax * 3.6, punkte: p };
 }
 
 /** Lädt die Punkte [[lat, lon, sekunden], …] einer Aktivität aus der Originaldatei (FIT, sonst GPX/TCX). */
@@ -167,6 +171,24 @@ function skiPunkte_(id) {
     });
   }
   return punkte;
+}
+
+/** Weg aller Lift-Abschnitte als Polyline-Text (Teile durch Leerzeichen getrennt); gekürzt auf die Zellgrenze. */
+function skiLiftPfad_(r) {
+  const teile = [];
+  r.abschnitte.forEach(function (x) {
+    if (x.art !== 'lift') return;
+    const pkt = r.punkte.filter(function (q) { return q[2] >= x.von && q[2] <= x.bis; }).map(function (q) { return [q[0], q[1]]; });
+    if (pkt.length >= 2) teile.push(pkt);
+  });
+  let toleranz = SKI_LIFT_TOLERANZ_M;
+  let text = '';
+  for (let versuch = 0; versuch < 4; versuch++) {
+    text = teile.map(function (t) { return polylineKodieren_(vereinfachen_(t, toleranz)); }).join(' ');
+    if (text.length <= 45000) break;
+    toleranz *= 2.5;
+  }
+  return text.length <= 45000 ? text : '';
 }
 
 /** Fasst die Abschnitte in Zahlen zusammen (Minuten, km/h, Anzahl). */
@@ -204,6 +226,8 @@ function skiBlatt_() {
     b.getRange('A:B').setNumberFormat('@');
     b.getRange(1, 1, 1, SKI_SPALTEN.length).setValues([SKI_SPALTEN]).setFontWeight('bold');
     b.setFrozenRows(1);
+  } else if (b.getRange(1, 1, 1, SKI_SPALTEN.length).getValues()[0].join('|') !== SKI_SPALTEN.join('|')) {
+    b.getRange(1, 1, 1, SKI_SPALTEN.length).setValues([SKI_SPALTEN]).setFontWeight('bold');
   }
   return b;
 }
@@ -213,9 +237,10 @@ function skiLesen_() {
   const b = tabelle_().getSheetByName(BLATT_SKI);
   const aus = {};
   if (!b || b.getLastRow() < 2) return aus;
-  b.getRange(2, 1, b.getLastRow() - 1, SKI_SPALTEN.length).getValues().forEach(function (z) {
-    if (Number(z[11]) !== SKI_VERSION) return;
-    aus[String(z[0])] = { status: z[2], ski: z[3], lift: z[4], pause: z[5], abfahrten: z[6], lifte: z[7], km: z[8], vSki: z[9], vMax: z[10] };
+  // Ohne die letzte Spalte (Lift-Weg): zu gross für die Übersicht
+  b.getRange(2, 1, b.getLastRow() - 1, 12).getValues().forEach(function (z) {
+    if (Number(z[11]) < 1) return;
+    aus[String(z[0])] = { version: Number(z[11]), status: z[2], ski: z[3], lift: z[4], pause: z[5], abfahrten: z[6], lifte: z[7], km: z[8], vSki: z[9], vMax: z[10] };
   });
   return aus;
 }
@@ -233,9 +258,15 @@ function skiNachrechnen(sekunden, maxAnzahl) {
   const i = {};
   k.spalten.forEach(function (name, n) { i[name] = n; });
   const fertig = skiLesen_();
-  const offen = k.zeilen.filter(function (z) { return z[i.sportart] === 'ski' && z[i.gps] === true && !fertig[String(z[i.id])]; })
+  const blatt = skiBlatt_();
+  const zeilen = {};  // activityId -> Zeile im Blatt (ältere Version wird ersetzt)
+  if (blatt.getLastRow() > 1) {
+    blatt.getRange(2, 1, blatt.getLastRow() - 1, 1).getValues().forEach(function (z, n) { zeilen[String(z[0])] = n + 2; });
+  }
+  const offen = k.zeilen.filter(function (z) { return z[i.sportart] === 'ski' && z[i.gps] === true && !(fertig[String(z[i.id])] && Number(fertig[String(z[i.id])].version) >= SKI_VERSION); })
     .sort(function (x, y) { return String(y[i.start]) < String(x[i.start]) ? -1 : 1; });
   const neu = [];
+  let ersetzt = 0;
   let versuche = 0;
   for (let n = 0; n < offen.length && versuche < maxAnzahl && Date.now() - t0 < sekunden * 1000; n++) {
     const z = offen[n];
@@ -250,21 +281,22 @@ function skiNachrechnen(sekunden, maxAnzahl) {
     const r = skiAnalysieren_(punkte);
     const tag = String(z[i.start]).substring(0, 10);
     if (!r) {
-      neu.push([String(z[i.id]), tag, 'keine', '', '', '', '', '', '', '', '', SKI_VERSION]);
+      const leer = [String(z[i.id]), tag, 'keine', '', '', '', '', '', '', '', '', SKI_VERSION, ''];
+      if (zeilen[leer[0]]) { blatt.getRange(zeilen[leer[0]], 1, 1, SKI_SPALTEN.length).setValues([leer]); ersetzt++; } else neu.push(leer);
       continue;
     }
     const s = skiZusammenfassung_(r);
     const m1 = function (sek) { return Math.round(sek / 6) / 10; };
-    neu.push([String(z[i.id]), tag, 'ok', m1(s.skiS), m1(s.liftS), m1(s.pauseS), s.abfahrten.length, s.lifte.length,
-      Math.round(s.skiM / 100) / 10, Math.round(s.skiKmh * 10) / 10, Math.round(s.vmaxKmh * 10) / 10, SKI_VERSION]);
+    const zeile = [String(z[i.id]), tag, 'ok', m1(s.skiS), m1(s.liftS), m1(s.pauseS), s.abfahrten.length, s.lifte.length,
+      Math.round(s.skiM / 100) / 10, Math.round(s.skiKmh * 10) / 10, Math.round(s.vmaxKmh * 10) / 10, SKI_VERSION, skiLiftPfad_(r)];
+    if (zeilen[zeile[0]]) { blatt.getRange(zeilen[zeile[0]], 1, 1, SKI_SPALTEN.length).setValues([zeile]); ersetzt++; } else neu.push(zeile);
   }
   if (neu.length) {
-    const b = skiBlatt_();
-    b.getRange(b.getLastRow() + 1, 1, neu.length, SKI_SPALTEN.length).setValues(neu);
+    blatt.getRange(blatt.getLastRow() + 1, 1, neu.length, SKI_SPALTEN.length).setValues(neu);
   }
-  const rest = offen.length - neu.length;
-  log_('Ski: ' + neu.length + ' Skitage berechnet, offen ' + Math.max(0, rest) + ' (' + Math.round((Date.now() - t0) / 1000) + ' s)');
-  return { berechnet: neu.length, offen: Math.max(0, rest) };
+  const rest = offen.length - neu.length - ersetzt;
+  log_('Ski: ' + (neu.length + ersetzt) + ' Skitage berechnet, offen ' + Math.max(0, rest) + ' (' + Math.round((Date.now() - t0) / 1000) + ' s)');
+  return { berechnet: neu.length + ersetzt, offen: Math.max(0, rest) };
 }
 
 /** Diagnose: neueste Skitage analysieren und Zahlen loggen (keine Orte, nichts gespeichert). */
@@ -311,4 +343,15 @@ function diagnoseSki(anzahl) {
     log_('   (' + Math.round((Date.now() - t0) / 100) / 10 + ' s)');
     Utilities.sleep(150);
   });
+}
+
+/** Lift-Weg (Polyline-Text) eines Skitags für die Karte; leer, wenn (noch) nicht berechnet. */
+function skiLiftePfad_(id) {
+  if (!/^\d+$/.test(String(id || ''))) throw new Error('ungültige id');
+  const b = tabelle_().getSheetByName(BLATT_SKI);
+  if (!b || b.getLastRow() < 2) return '';
+  const treffer = b.getRange(2, 1, b.getLastRow() - 1, 1).createTextFinder(String(id)).matchEntireCell(true).findNext();
+  if (!treffer) return '';
+  const z = b.getRange(treffer.getRow(), 1, 1, SKI_SPALTEN.length).getValues()[0];
+  return Number(z[11]) >= 2 ? String(z[12] || '') : '';
 }

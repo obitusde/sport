@@ -1,6 +1,7 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.18.0 (2026-12-12)
+ * Version: 0.21.0 (2026-12-18)
+ * Ab 0.21.0: Bei Skitagen zeichnet die Detailkarte die Lifte (Server: Ski.gs) in Orange, gestrichelt, über die Spur.
  *
  * - Grundkarte: graue Landeskarte von swisstopo (WMTS, Web-Mercator), etwas blasser, damit
  *   die Spuren vorne stehen; umschaltbar auf die farbige Landeskarte oder OpenStreetMap.
@@ -718,7 +719,7 @@ async function feineSpurHolen(id) {
   let spur = karteZustand.feineSpuren.get(id);
   if (spur === undefined) {
     const d = await api('spur', { id: id });
-    spur = d.fein ? { fein: d.fein, entferntKm: d.entferntKm } : null;
+    spur = d.fein ? { fein: d.fein, entferntKm: d.entferntKm, lifte: d.lifte || '' } : null;
     karteZustand.feineSpuren.set(id, spur);
   }
   return spur;
@@ -748,15 +749,20 @@ async function detailKarteNachZeichnen(id) {
     if (fotosZustand.fotos) fotoEbene(karte, aktivitaetFotos(a));
     L.polyline(teile, { color: '#fff', weight: 8, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
     const linie = L.polyline(teile, { color: LINIEN_FARBE[a.sportart] || LINIEN_FARBE.wandern, weight: 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
+    // Lifte (Ski): andere Farbe, gestrichelt, damit man sie von den Abfahrten unterscheidet
+    const lifte = a.sportart === 'ski' && spur.lifte ? spurTeile(spur.lifte) : [];
+    if (lifte.length) L.polyline(lifte, { color: '#fff', weight: 7, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
+    if (lifte.length) L.polyline(lifte, { color: '#e8590c', weight: 4, opacity: 1, dashArray: '2 7', lineCap: 'round', lineJoin: 'round' }).addTo(karte);
     const start = teile[0][0];
     const letztes = teile[teile.length - 1];
     L.circleMarker(start, { radius: 7, color: '#fff', weight: 2, fillColor: '#2f9e63', fillOpacity: 1 }).bindTooltip('Start').addTo(karte);
     L.circleMarker(letztes[letztes.length - 1], { radius: 7, color: '#fff', weight: 2, fillColor: '#c23b3b', fillOpacity: 1 }).bindTooltip('Ziel').addTo(karte);
     karte.fitBounds(linie.getBounds(), { padding: [20, 20] });
     const hinweis = document.getElementById('detail-karte-hinweis');
-    if (hinweis && spur.entferntKm >= 0.1) {
-      hinweis.textContent = 'Bereinigt: ' + km(spur.entferntKm) + ' mit unrealistischem Tempo oder GPS-Sprüngen ausgeblendet (z. B. Zug).';
-    }
+    const zeilen = [];
+    if (lifte.length) zeilen.push('Orange gestrichelt: Lifte (' + lifte.length + ' Fahrten).');
+    if (spur.entferntKm >= 0.1) zeilen.push('Bereinigt: ' + km(spur.entferntKm) + ' mit unrealistischem Tempo oder GPS-Sprüngen ausgeblendet (z. B. Zug).');
+    if (hinweis) hinweis.textContent = zeilen.join(' ');
   } catch (e) {
     if (document.body.contains(flaeche)) flaeche.innerHTML = `<p class="leer">${esc(e.message)}</p>`;
   }

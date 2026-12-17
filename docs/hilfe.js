@@ -1,6 +1,6 @@
 /**
  * hilfe.js – Erklär-Seite „So funktioniert die App“
- * Version: 0.20.0 (2026-12-17)
+ * Version: 0.21.0 (2026-12-18)
  *
  * Erreichbar über das „?“ in „Form“ und „Erfolge“ sowie über die Einstellungen.
  * Werte wie Ziele und Grenzen werden aus app.js gelesen, damit der Text stimmt,
@@ -32,7 +32,7 @@ function ansichtHilfe() {
       <p>Darum zählt eine lange Wanderung oder ein Skitag oft so viel wie mehrere Läufe, ein gemütlicher Spaziergang dagegen wenig.</p>
       <p><b>≈ geschätzt:</b> Hat Garmin für eine Aktivität keine Intensitätsminuten (z. B. ohne Pulsmessung), schätzt die App sie aus der Dauer: Minuten × dein persönlicher Durchschnitt für diese Sportart.</p>
       <p><b>Mindestregel:</b> Garmin zählt nach dem Puls. Wer ruhig radelt oder Ski fährt, hat einen niedrigen Puls, obwohl es echte Bewegung ist. Darum zählt jede Aktivität <b>mindestens ihre Bewegungszeit</b> in Minuten; Garmins Wert gilt, wenn er höher ist. In der Detailansicht steht dann „Mindestregel“ und Garmins eigener Wert.</p>
-      <p><b>Ski:</b> Garmins Bewegungszeit enthält die Liftfahrten. Die App erkennt Lifte, Abfahrten und Pausen darum selbst aus der Spur (nach Tempo: ein Lift fährt gleichmässig und fast geradlinig). Für Ski zählt die <b>Skizeit</b>, Lifte zählen nicht. In der Detailansicht stehen Skizeit, Lift, Pause, Anzahl Abfahrten und Lifte sowie das Tempo nur auf Abfahrten. Ohne diese Auswertung zählt vorläufig die Bewegungszeit; sie läuft beim Import und nachträglich über Optionen → Wartung → „Ski nachrechnen“.</p>
+      <p><b>Ski:</b> In der Karte der Aktivität sind die Lifte orange gestrichelt. <br> Garmins Bewegungszeit enthält die Liftfahrten. Die App erkennt Lifte, Abfahrten und Pausen darum selbst aus der Spur (nach Tempo: ein Lift fährt gleichmässig und fast geradlinig). Für Ski zählt die <b>Skizeit</b>, Lifte zählen nicht. In der Detailansicht stehen Skizeit, Lift, Pause, Anzahl Abfahrten und Lifte sowie das Tempo nur auf Abfahrten. Ohne diese Auswertung zählt vorläufig die Bewegungszeit; sie läuft beim Import und nachträglich über Optionen → Wartung → „Ski nachrechnen“.</p>
       <p>Aktivminuten gibt es <b>ab 2023</b>. Davor hat Garmin keine Intensitätsminuten gespeichert.</p>`)}
 
     ${abschnitt('Alltagsminuten aus Schritten', `
