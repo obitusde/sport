@@ -1,6 +1,9 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.23.0 (2026-12-18)
+ * Version: 0.24.0 (2026-12-18)
+ * Ab 0.24.0 (Version 4): Zweiter Durchgang mit längerem Fenster (±45 s, CV bis 0.7, Geradlinigkeit ab 0.93) für ruckelnde Lifte.
+ *   Das Protokoll der Diagnose nennt jeden Abschnitt ab 60 s mit Art, Dauer, Tempo, Geradlinigkeit, Gleichmässigkeit und dem
+ *   Grund, warum er (nicht) Lift ist.
  * Ab 0.23.0: Die Gleichmässigkeit (CV) wird nur über bewegte Intervalle gerechnet (Halt eines Lifts stört nicht mehr).
  * Ab 0.23.0 (Lifte besser erkennen, Version 3 im Blatt „Ski“): Sicher erkannte Lifte (ab SKI_LIFT_MIN_S) wachsen an
  *   beiden Enden um bis zu SKI_WEICH_S Sekunden, solange die Punkte „weich“ nach Lift aussehen (Tempo ab
@@ -42,6 +45,9 @@ const SKI_LIFT_MIN_S = 120;
 const SKI_LUECKE_S = 15;
 const SKI_FUELL_LUECKE_S = 25;   // Skifahren zwischen zwei Liften kürzer als das ist Lift
 const SKI_FUELL_PAUSE_S = 120;   // Pause (Lift hält an) zwischen zwei Liften kürzer als das ist Lift
+const SKI_LANG_FENSTER_S = 45;   // zweiter Durchgang: längeres Fenster …
+const SKI_LANG_CV = 0.7;         // … mit lockererer Gleichmässigkeit …
+const SKI_LANG_GERADE = 0.93;    // … aber strengerer Geradlinigkeit
 const SKI_HALT_MS = 0.5;         // langsamer als das gilt als Halt (zählt nicht für die Gleichmässigkeit)
 const SKI_WEICH_S = 60;          // so weit wächst ein sicherer Lift an jedem Ende
 const SKI_WEICH_MIN_MS = 0.8;
@@ -52,7 +58,7 @@ const SKI_WEICH_FENSTER_S = 8;      // kurzes Fenster fürs Wachsen: näher an d
 const SKI_ABFAHRT_MIN_S = 120;   // eine Abfahrt dauert mindestens so lange …
 const SKI_ABFAHRT_MIN_KMH = 12;  // … und ist im Schnitt mindestens so schnell (sonst Flachstück/Schieben)
 const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist ein GPS-Sprung
-const SKI_VERSION = 3;
+const SKI_VERSION = 4;
 const SKI_LIFT_TOLERANZ_M = 15;  // Vereinfachung des Lift-Wegs (Zellgrenze 50000 Zeichen)
 const BLATT_SKI = 'Ski';
 const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',
@@ -90,7 +96,9 @@ function skiAnalysieren_(rohPunkte) {
     sumT.push(sumT[i - 1] + (ok ? dt : 0));
   }
   // Fenster [t - w, t + w] als Indexbereich (zwei Zeiger)
-  const merkmale = function (halb) {
+  const merkmale = function (halb, cvMax, geradeMin) {
+    cvMax = cvMax === undefined ? SKI_LIFT_CV : cvMax;
+    geradeMin = geradeMin === undefined ? SKI_LIFT_GERADE : geradeMin;
     const art = new Array(n);
     const tempo = new Array(n);
     const weich = new Array(n).fill(false);
@@ -115,12 +123,16 @@ function skiAnalysieren_(rohPunkte) {
       tempo[i] = mittel;
       weich[i] = mittel >= SKI_WEICH_MIN_MS && mittel <= SKI_LIFT_MAX_MS && cv <= SKI_WEICH_CV && gerade >= (halb < 15 ? SKI_WEICH_GERADE_KURZ : SKI_WEICH_GERADE);
       if (mittel < SKI_PAUSE_MS) art[i] = 'pause';
-      else if (mittel >= SKI_LIFT_MIN_MS && mittel <= SKI_LIFT_MAX_MS && cv <= SKI_LIFT_CV && gerade >= SKI_LIFT_GERADE) art[i] = 'lift';
+      else if (mittel >= SKI_LIFT_MIN_MS && mittel <= SKI_LIFT_MAX_MS && cv <= cvMax && gerade >= geradeMin) art[i] = 'lift';
       else art[i] = 'ski';
     }
     return { art: art, tempo: tempo, weich: weich };
   };
   const m = merkmale(SKI_FENSTER_S);
+  // Zweiter Durchgang mit längerem Fenster (±SKI_LANG_FENSTER_S): glättet ruckelnde Lifte (Schlepplift, Gondel mit Halt);
+  // nur sehr geradlinige Stücke, die der erste Durchgang als Abfahrt gewertet hat, werden Lift
+  const lang = merkmale(SKI_LANG_FENSTER_S, SKI_LANG_CV, SKI_LANG_GERADE);
+  for (let i = 0; i < n; i++) if (m.art[i] === 'ski' && lang.art[i] === 'lift') m.art[i] = 'lift';
   const weichKurz = merkmale(SKI_WEICH_FENSTER_S).weich;
 
   // Sichere Lifte (Punkte-Läufe ab SKI_LIFT_MIN_S) wachsen an den Enden über „weiche“ Punkte (Station, Abbremsen)
@@ -180,6 +192,30 @@ function skiAnalysieren_(rohPunkte) {
   for (let i = 0; i < n; i++) {
     if (kurz.tempo[i] > vmax && abfahrtsZeit(t[i])) vmax = kurz.tempo[i];
   }
+  // Merkmale je Abschnitt (fürs Log): Tempo, Geradlinigkeit (Luftlinie / Weg), Gleichmässigkeit über bewegte Intervalle
+  a.forEach(function (x) {
+    let d = 0;
+    let tb = 0;
+    let db = 0;
+    let vv = 0;
+    let erster = null;
+    let letzter = null;
+    for (let i = 1; i < n; i++) {
+      if (t[i] < x.von || t[i - 1] > x.bis) continue;
+      const dt = t[i] - t[i - 1];
+      if (dt <= 0 || dt > SKI_LUECKE_S) continue;
+      const dd = spurAbstand_(p[i - 1], p[i]);
+      if (dd / dt > SKI_TEMPO_MAX_MS) continue;
+      d += dd;
+      if (!erster) erster = p[i - 1];
+      letzter = p[i];
+      if (dd / dt >= SKI_HALT_MS) { tb += dt; db += dd; vv += (dd / dt) * (dd / dt) * dt; }
+    }
+    const mb = tb > 0 ? db / tb : 0;
+    x.gerade = d > 0 && erster ? spurAbstand_(erster, letzter) / d : 0;
+    x.cv = mb > 0 ? Math.sqrt(Math.max(0, vv / tb - mb * mb)) / mb : 0;
+    x.bewegtAnteil = (x.bis - x.von) > 0 ? tb / (x.bis - x.von) : 0;
+  });
   return { abschnitte: a, vmaxKmh: vmax * 3.6, punkte: p };
 }
 
@@ -371,6 +407,25 @@ function diagnoseSki(anzahl) {
       min((z[i.min] || 0) * 60) + ' min, Gesamtzeit ' + min((z[i.minGesamt] || 0) * 60) + ' min');
     log_('   Skifahren ' + min(s.skiS) + ' min (Ø ' + kmh(s.skiKmh) + ' km/h, max ' + kmh(s.vmaxKmh) + ' km/h, ' + s.abfahrten.length + ' Abfahrten) · ' +
       'Lift ' + min(s.liftS) + ' min (' + s.lifte.length + ' Fahrten) · Pause/Gehen ' + min(s.pauseS) + ' min');
+    // Alle Abschnitte ab 60 s in Reihenfolge, damit man sieht, was Lift ist und was nicht (nur Zahlen, keine Orte)
+    r.abschnitte.filter(function (x) { return x.bis - x.von >= 60; }).slice(0, 120).forEach(function (x, j) {
+      const dauer = x.bis - x.von;
+      const kmhA = dauer > 0 ? x.weg / dauer * 3.6 : 0;
+      let grund = '';
+      if (x.art === 'lift') grund = 'Lift';
+      else if (x.art === 'pause') grund = 'Pause (Tempo unter ' + SKI_PAUSE_MS * 3.6 + ' km/h)';
+      else {
+        const gruende = [];
+        const ms = x.weg / dauer;
+        if (ms < SKI_LIFT_MIN_MS) gruende.push('zu langsam');
+        if (ms > SKI_LIFT_MAX_MS) gruende.push('zu schnell');
+        if (x.gerade < SKI_LIFT_GERADE) gruende.push('nicht gerade genug');
+        if (x.cv > SKI_LIFT_CV) gruende.push('zu unregelmässig');
+        grund = 'Skifahren' + (gruende.length ? ' (' + gruende.join(', ') + ')' : ' (alle Werte lifttauglich, aber Mischabschnitt)');
+      }
+      log_('   #' + (j + 1) + ' ' + x.art + ' ' + min(dauer) + ' min, Ø ' + kmh(kmhA) + ' km/h, gerade ' + String(Math.round(x.gerade * 100) / 100).replace('.', ',') +
+        ', CV ' + String(Math.round(x.cv * 100) / 100).replace('.', ',') + ': ' + grund);
+    });
     s.lifte.slice(0, 40).forEach(function (x, j) {
       log_('   Lift ' + (j + 1) + ': ' + min(x.s) + ' min, Ø ' + kmh(x.kmh) + ' km/h');
     });
