@@ -1,6 +1,6 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.21.0 (2026-12-18)
+ * Version: 0.22.0 (2026-12-18)
  * Ab 0.21.0: Bei Skitagen zeichnet die Detailkarte die Lifte (Server: Ski.gs) in Orange, gestrichelt, über die Spur.
  *
  * - Grundkarte: graue Landeskarte von swisstopo (WMTS, Web-Mercator), etwas blasser, damit
@@ -304,8 +304,7 @@ async function spurenLaden(erzwingen, nurCache) {
 /** Nach dem Laden der Spuren die Ansichten neu zeichnen, die sie brauchen. */
 function spurenGeladen() {
   const a = zustand.ansicht;
-  if (a === 'karte' || a === 'tour' || a === 'detail' || a === 'erfolge' ||
-    (a === 'historie' && typeof historieZustand !== 'undefined' && historieZustand.modus === 'touren')) zeichnen();
+  if (a === 'karte' || a === 'tour' || a === 'detail' || a === 'erfolge' || a === 'woche' || a === 'historie') zeichnen();
 }
 
 function gefilterteSpuren() {

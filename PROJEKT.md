@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.21.0 (2026-12-18) – v0.21 Lifte in anderer Farbe auf der Skikarte
+Version: 0.22.0 (2026-12-18) – v0.22 Radfahrten als „Start → Ziel“, Filter Pendeln
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.22.0 | 2026-12-18 | v0.22 Namen der Radfahrten: `docs/routen.js` 0.22.0 (`fahrtName`, `fahrtPendeln`, `aktName`): Fahrten mit Garmins Standardnamen heißen „Start → Ziel“, ab 15 km mit bis zu 3 Zwischenorten, Runden „A → B → C → A“, Pendelfahrten (Start und Ziel häufige Orte) mit „· Pendeln“; eigene Namen bleiben. Historie: Filter „Pendeln“ (`historie.js`). Nur Anzeige in der App, nichts im Sheet. Kein neues APK |
 | 0.21.0 | 2026-12-18 | v0.21 Lifte auf der Karte: `gas/Ski.gs` 0.21.0 speichert den Lift-Weg (Polyline, 15 m) je Skitag im Blatt „Ski“ (Spalte `lifte_pfad`, Version 2); `gas/WebApp.gs` Aktion `spur` liefert `lifte`; `docs/karte.js` zeichnet die Lifte orange gestrichelt über die Spur. Danach in den Optionen einmal „Ski nachrechnen“ (ersetzt die Zeilen der Version 1). Kein neues APK |
 | 0.20.0 | 2026-12-17 | v0.20 Aktivminuten: Das feste Laufziel (2 Läufe/Woche) ist entfernt (Karte, Serie, Abzeichen, Einstellung, Meldungen); es bleibt das Aktivziel (200). Mindestregel für alle Sportarten: mindestens die Bewegungszeit in Minuten als Punkte, bei Ski die Skizeit (ohne Lifte); Garmins Wert gilt, wenn er höher ist; nur ab 2023 und bei plausiblen Aktivitäten. „Punkte“ heißen in der Oberfläche „Aktivminuten“ (Sportminuten + Alltagsminuten); Code-Namen und Einstellungsschlüssel bleiben. Spalte `skiRegel` heißt `regel` (`gas/WebApp.gs`, `gas/Meldungen.gs`, `docs/*`). Nach dem Deploy einmal „Von Garmin holen“. Kein neues APK nötig |
 | 0.19.0 | 2026-12-16 | v0.19 Ski: `gas/Ski.gs` 0.19.0 (Blatt „Ski“, `skiNachrechnen`, `skiLesen_`, GPS-Sprung-Filter, Abfahrten ab 2 min und 12 km/h), `gas/WebApp.gs` 0.19.0 (Skiregel mit Skizeit, Spalte `ski`, `skiRegel` als 'skizeit'/'bewegung', Wartung `skiNeu`), `gas/Sammler.gs` (neue Skitage nach dem Import auswerten), `docs/app.js` 0.19.0 (Skifahren/Lift/Pause, Abfahrten/Lifte, Tempo ohne Lifte, Listen), `docs/historie.js` (Sortierung nach Tempo auf Abfahrten), `docs/hilfe.js`, Wartungsknopf „Ski nachrechnen“. Einmalig nach dem Update: Optionen → Wartung → „Ski nachrechnen“ |

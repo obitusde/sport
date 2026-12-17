@@ -1,6 +1,6 @@
 /**
  * touren.js – Mehrtagestouren erkennen und anzeigen
- * Version: 0.16.2 (2026-11-29)
+ * Version: 0.22.0 (2026-12-18)
  *
  * Erkennung (entschieden mit Christof 2026-11-18), nur Wandern oder nur Rad pro Tour:
  * - Etappe = Aktivität von A nach B. Die nächste Etappe beginnt höchstens TOUR_ANSCHLUSS_KM
@@ -390,7 +390,7 @@ function orteLaden() {
     orteDaten.liste = liste;
     orteDaten.raster = raster;
     tourenZustand.cache = null;
-    if (['tour', 'historie', 'detail', 'erfolge'].indexOf(zustand.ansicht) >= 0) zeichnen();
+    if (['tour', 'historie', 'detail', 'erfolge', 'woche'].indexOf(zustand.ansicht) >= 0) zeichnen();
   }).catch(() => { orteDaten.versprechen = null; });
   return orteDaten.versprechen;
 }

@@ -1,6 +1,8 @@
 /**
  * routen.js – gleiche Routen erkennen und vergleichen (Rangliste)
- * Version: 0.16.2 (2026-11-29)
+ * Version: 0.22.0 (2026-12-18)
+ * Ab 0.22.0: Einzelne Radfahrten mit Standardnamen heißen „Start → Ziel“, lange Fahrten mit bis zu 3 Zwischenzielen,
+ *   Pendelfahrten mit „· Pendeln“ (fahrtName, fahrtPendeln, aktName am Ende der Datei).
  *
  * Idee (Christof 2026-11-19): Läufe oder Radfahrten auf immer derselben Strecke (z. B. der
  * Arbeitsweg) zusammenfassen und die Zeiten vergleichen, wie Segmente bei Strava, aber für
@@ -423,3 +425,93 @@ document.addEventListener('click', async ereignis => {
     }
   }
 });
+
+// ---------------------------------------------------------------------------
+// Namen einzelner Radfahrten („Morges → Crissier · Pendeln“), ab 0.22.0
+// ---------------------------------------------------------------------------
+
+/** Nur Fahrten mit Garmins Standardnamen („Morges Radfahren“) bekommen den berechneten Namen; eigene Namen bleiben. */
+const FAHRT_STANDARDNAME = /(Radfahren|Rennradfahren|Mountainbiken|Gravel-?Radfahren|Radfahrt|Cycling|Road Cycling|Mountain Biking)\s*$/i;
+const FAHRT_ZWISCHEN_MIN_KM = 15;  // erst ab dieser Länge Zwischenziele
+const FAHRT_ZWISCHEN_MAX = 3;
+const fahrtenZustand = { cache: new Map(), stand: null };
+
+/** Start, Ziel und Rundentscheid einer Radfahrt aus der groben Spur; null ohne Spur. */
+function fahrtEnden(a) {
+  if (!karteZustand.spuren) return null;
+  if (!karteZustand.spurIndex || karteZustand.spurIndex.quelle !== karteZustand.spuren) {
+    karteZustand.spurIndex = { quelle: karteZustand.spuren, karte: new Map(karteZustand.spuren.map(s => [s.id, s])) };
+  }
+  const s = karteZustand.spurIndex.karte.get(a.id);
+  if (!s) return null;
+  if (!s.teile) s.teile = spurTeile(s.pfad);
+  if (!s.teile.length) return null;
+  const letzte = s.teile[s.teile.length - 1];
+  const start = s.teile[0][0];
+  const ende = letzte[letzte.length - 1];
+  return { teile: s.teile, start, ende, runde: abstandKm(start, ende) < TOUR_RUNDE_KM };
+}
+
+/** Cache der Namen verfällt, wenn sich Spuren, Aktivitäten oder Ortsliste ändern. */
+function fahrtenCache() {
+  const stand = karteZustand.spuren ? karteZustand.spuren.length + ':' + zustand.aktivitaeten.length + ':' + !!orteDaten.liste : null;
+  if (fahrtenZustand.stand !== stand || fahrtenZustand.quelle !== karteZustand.spuren || fahrtenZustand.akt !== zustand.aktivitaeten) {
+    fahrtenZustand.cache = new Map();
+    fahrtenZustand.stand = stand;
+    fahrtenZustand.quelle = karteZustand.spuren;
+    fahrtenZustand.akt = zustand.aktivitaeten;
+  }
+  return fahrtenZustand.cache;
+}
+
+/** Radfahrt zwischen zwei häufigen Orten (Zuhause und Arbeit)? Braucht nur die Spuren. */
+function fahrtPendeln(a) {
+  if (a.sportart !== 'rad' || !karteZustand.spuren) return false;
+  const c = fahrtenCache();
+  const key = 'p' + a.id;
+  if (c.has(key)) return c.get(key);
+  tourenErgebnis(); // setzt tourenZustand.haeufig
+  const e = fahrtEnden(a);
+  const pendel = !!(e && !e.runde && tourenZustand.haeufig && tourenZustand.haeufig(e.start) && tourenZustand.haeufig(e.ende));
+  c.set(key, pendel);
+  return pendel;
+}
+
+/** Berechneter Name einer Radfahrt oder null (dann gilt a.name). Braucht Spuren und Ortsliste. */
+function fahrtName(a) {
+  if (a.sportart !== 'rad' || !karteZustand.spuren || (a.name && !FAHRT_STANDARDNAME.test(a.name))) return null;
+  if (!orteDaten.liste) { orteLaden(); return null; }
+  const c = fahrtenCache();
+  const key = 'n' + a.id;
+  if (c.has(key)) return c.get(key);
+  let name = null;
+  const e = fahrtEnden(a);
+  if (e) {
+    const s = routeOrtRichtung(e.start);
+    const z = routeOrtRichtung(e.ende);
+    const pendel = fahrtPendeln(a);
+    if (s) {
+      const lang = (a.km || 0) >= FAHRT_ZWISCHEN_MIN_KM && !pendel;
+      const ueber = lang ? etappenOrte(e.teile).ueber.slice(0, FAHRT_ZWISCHEN_MAX).filter(n => n !== s.name && (!z || n !== z.name)) : [];
+      if (e.runde) {
+        name = ueber.length ? [s.name].concat(ueber, [s.name]).join(' → ') : 'Runde ab ' + s.name;
+      } else if (!z) {
+        name = 'Rad ab ' + s.name;
+      } else if (s.name !== z.name) {
+        name = [s.name].concat(ueber, [z.name]).join(' → ');
+      } else if (s.richtung && z.richtung && s.richtung !== z.richtung) {
+        name = s.name + ' ' + s.richtung + ' → ' + z.richtung;
+      } else {
+        name = 'Rad in ' + s.name;
+      }
+      if (pendel) name += ' · Pendeln';
+    }
+  }
+  c.set(key, name);
+  return name;
+}
+
+/** Anzeigename einer Aktivität: berechneter Radname, sonst Garmin-Name, sonst Sportart. */
+function aktName(a) {
+  return fahrtName(a) || a.name || SPORT_NAME[a.sportart] || a.typ;
+}

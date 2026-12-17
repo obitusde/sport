@@ -1,6 +1,6 @@
 /**
  * hilfe.js – Erklär-Seite „So funktioniert die App“
- * Version: 0.21.0 (2026-12-18)
+ * Version: 0.22.0 (2026-12-18)
  *
  * Erreichbar über das „?“ in „Form“ und „Erfolge“ sowie über die Einstellungen.
  * Werte wie Ziele und Grenzen werden aus app.js gelesen, damit der Text stimmt,
@@ -114,6 +114,7 @@ function ansichtHilfe() {
       <ul>
         <li><b>Ausflug:</b> eine Rundtour am Etappenort, z. B. wenn du zweimal am selben Ort übernachtest.</li>
         <li><b>Lücke:</b> Zwischen zwei Aufzeichnungen am selben Tag (oder am nächsten Tag, wenn du schon unterwegs übernachtet hast) darf die nächste Etappe auch weiter weg beginnen, z. B. nach einem Stück mit dem Zug. Auf der Karte ist dort keine Linie.</li>
+        <li><b>Namen der Radfahrten:</b> Fahrten mit Garmins Standardnamen („Morges Radfahren“) heißen „Start → Ziel“, lange Fahrten mit bis zu 3 Orten dazwischen. Pendelfahrten tragen „· Pendeln“; in der Historie gibt es dazu den Filter „Pendeln“. Eigene Namen bleiben.</li>
         <li><b>Pendeln</b> zählt nie: Fahrten zwischen zwei Orten, an denen du sehr oft startest oder ankommst (z. B. Zuhause und Arbeit), gehören zu keiner Tour.</li>
       </ul>
       <p><b>Orte:</b> Start und Ziel jeder Etappe und die größeren Orte unterwegs („über …“) kommen aus einer Ortsliste in der App (GeoNames, CC BY 4.0). Deine Spuren verlassen dafür das Handy nicht. Die Karte lässt sich oben rechts umschalten; außerhalb der Schweiz beginnt sie mit OpenStreetMap.</p>

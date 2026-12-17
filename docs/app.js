@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.21.0 (2026-12-18)
+ * Version: 0.22.0 (2026-12-18)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,7 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.22.0: Radfahrten heißen „Start → Ziel“ (routen.js), Namen in Woche und Detail über aktName().
  * Änderungen 0.21.0: Skikarte zeigt die Lifte in anderer Farbe (karte.js).
  * Änderungen 0.20.0: Das Laufziel (Karte, Serie, Abzeichen, Einstellung) ist weg; es bleibt das Aktivziel. Die Punkte heißen
  *   jetzt Aktivminuten (Sportminuten + Alltagsminuten). Jede Aktivität zählt mindestens ihre Bewegungszeit (Server,
@@ -81,7 +82,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.21.0';
+const APP_VERSION = '0.22.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -1069,7 +1070,7 @@ function ansichtWoche() {
         html += `<button type="button" class="eintrag" data-aktion="detail" data-id="${esc(a.id)}" style="--farbe: var(--${esc(a.sportart)})">
           <span class="eintrag-marke" aria-hidden="true"></span>
           <span class="eintrag-text">
-            <span class="eintrag-name">${esc(a.name || SPORT_NAME[a.sportart] || a.typ)}</span>
+            <span class="eintrag-name">${esc(aktName(a))}</span>
             <span class="eintrag-werte">${esc(SPORT_NAME[a.sportart] || a.sportart)}${wertListe(a) ? ' · ' + wertListe(a) : ''}${a.unplausibel ? ' · <span class="warnung">zählt nicht</span>' : ''}</span>
           </span>
           <span class="eintrag-zeit">${uhrzeit(a.datum)}</span>
@@ -1678,7 +1679,7 @@ function ansichtDetail() {
 
   let html = zurueck + `<header class="detail-kopf" style="--farbe: var(--${esc(a.sportart)})">
     <span class="detail-marke" aria-hidden="true"></span>
-    <div><h1>${esc(a.name || SPORT_NAME[a.sportart])}</h1>
+    <div><h1>${esc(aktName(a))}</h1>
     <span class="leise">${esc(SPORT_NAME[a.sportart] || a.sportart)} · ${datumText}${d.ort ? ' · ' + esc(d.ort) : ''}</span></div>
   </header>`;
 

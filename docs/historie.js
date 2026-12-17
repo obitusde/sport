@@ -1,6 +1,6 @@
 /**
  * historie.js – Ansicht „Historie“: alle Aktivitäten durchsuchen und filtern
- * Version: 0.19.0 (2026-12-16)
+ * Version: 0.22.0 (2026-12-18)
  *
  * Suche (Name, Ort, Sportart, Jahr; Umlaute egal), Filter nach Sportart, Jahr, Ort und
  * Länge, Sortierung nach Datum, Distanz, Höhenmeter oder Dauer. Oben eine Summe der
@@ -40,6 +40,7 @@ const historieZustand = {
   jahr: 'alle',
   ort: 'alle',
   laenge: 'alle',
+  pendeln: false, // nur Pendelfahrten mit dem Rad
   sortierung: 'neu',
   anzahl: HISTORIE_SEITE
 };
@@ -63,9 +64,10 @@ function historieGefiltert() {
     if (h.sportarten.size && !h.sportarten.has(a.sportart)) return false;
     if (h.jahr !== 'alle' && a.datum.getFullYear() !== Number(h.jahr)) return false;
     if (h.ort !== 'alle' && (a.ort || '') !== h.ort) return false;
+    if (h.pendeln && !fahrtPendeln(a)) return false;
     if (laenge && laenge.key !== 'alle' && !((a.km || 0) >= laenge.von && (a.km || 0) < laenge.bis)) return false;
     if (woerter.length) {
-      const heu = suchText([a.name, a.ort, SPORT_NAME[a.sportart], a.typ, a.datum.getFullYear(), MONATE[a.datum.getMonth()]].join(' '));
+      const heu = suchText([aktName(a), a.name, a.ort, SPORT_NAME[a.sportart], a.typ, a.datum.getFullYear(), MONATE[a.datum.getMonth()]].join(' '));
       if (!woerter.every(w => heu.indexOf(w) >= 0)) return false;
     }
     return true;
@@ -95,7 +97,7 @@ function historieEintrag(a, mitMonat) {
   return `<button type="button" class="eintrag" data-aktion="detail" data-id="${esc(a.id)}" style="--farbe: var(--${esc(a.sportart)})">
     <span class="eintrag-marke" aria-hidden="true"></span>
     <span class="eintrag-text">
-      <span class="eintrag-name">${esc(a.name || SPORT_NAME[a.sportart] || a.typ)}</span>
+      <span class="eintrag-name">${esc(aktName(a))}</span>
       <span class="eintrag-werte">${esc(werte.join(' · '))}${a.unplausibel ? ' · <span class="warnung">zählt nicht</span>' : ''}</span>
       ${a.ort ? `<span class="eintrag-werte eintrag-ort">${esc(a.ort)}</span>` : ''}
     </span>
@@ -144,7 +146,7 @@ function ansichtHistorie() {
   const orte = historieOrte();
   const vorhanden = new Set(zustand.aktivitaeten.map(a => a.sportart));
   const option = (wert, text, aktuell) => `<option value="${esc(wert)}" ${String(aktuell) === String(wert) ? 'selected' : ''}>${esc(text)}</option>`;
-  const gefiltert = h.suche || h.sportarten.size || h.jahr !== 'alle' || h.ort !== 'alle' || h.laenge !== 'alle' || h.sortierung !== 'neu';
+  const gefiltert = h.suche || h.sportarten.size || h.jahr !== 'alle' || h.ort !== 'alle' || h.laenge !== 'alle' || h.sortierung !== 'neu' || h.pendeln;
   const touren = h.modus !== 'aktivitaeten'; // Touren und Routen: weniger Filter
   const sportFuerModus = h.modus === 'touren' ? TOUR_SPORTARTEN : h.modus === 'routen' ? ROUTE_SPORTARTEN : null;
   const reiter = (modus, text) => `<button type="button" class="${h.modus === modus ? 'an' : ''}" data-hist-aktion="modus" data-modus="${modus}" aria-pressed="${h.modus === modus}">${text}</button>`;
@@ -157,6 +159,7 @@ function ansichtHistorie() {
     <div class="filter-reihe">
       ${SPORTARTEN.filter(s => vorhanden.has(s.key) && (!sportFuerModus || sportFuerModus.indexOf(s.key) >= 0)).map(s => `<button type="button" class="chip ${h.sportarten.has(s.key) ? 'an' : ''}" style="--farbe: var(--${s.key})"
         data-hist-aktion="sport" data-sportart="${s.key}" aria-pressed="${h.sportarten.has(s.key)}">${s.name}</button>`).join('')}
+      ${touren ? '' : `<button type="button" class="chip ${h.pendeln ? 'an' : ''}" style="--farbe: var(--rad)" data-hist-aktion="pendeln" aria-pressed="${h.pendeln}">Pendeln</button>`}
     </div>
     <div class="historie-filter ${touren ? 'nur-jahr' : ''}">
       <select data-hist="jahr" aria-label="Jahr">${option('alle', 'Alle Jahre', h.jahr)}${jahre.map(j => option(j, j, h.jahr)).join('')}</select>
@@ -211,12 +214,18 @@ document.addEventListener('click', ereignis => {
       if (historieZustand.modus !== 'aktivitaeten') spurenLaden(false);
       zeichnen();
       break;
+    case 'pendeln':
+      historieZustand.pendeln = !historieZustand.pendeln;
+      historieZustand.anzahl = HISTORIE_SEITE;
+      if (historieZustand.pendeln) spurenLaden(false);
+      zeichnen();
+      break;
     case 'mehr':
       historieZustand.anzahl += HISTORIE_SEITE;
       historieErgebnisNeu();
       break;
     case 'zuruecksetzen':
-      Object.assign(historieZustand, { suche: '', jahr: 'alle', ort: 'alle', laenge: 'alle', sortierung: 'neu', anzahl: HISTORIE_SEITE });
+      Object.assign(historieZustand, { suche: '', jahr: 'alle', ort: 'alle', laenge: 'alle', sortierung: 'neu', pendeln: false, anzahl: HISTORIE_SEITE });
       historieZustand.sportarten.clear();
       zeichnen();
       break;
