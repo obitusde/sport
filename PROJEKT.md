@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.22.0 (2026-12-18) – v0.22 Radfahrten als „Start → Ziel“, Filter Pendeln
+Version: 0.23.0 (2026-12-18) – v0.23 Lifte besser erkannt
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.23.0 | 2026-12-18 | v0.23 Lifte besser erkennen (`gas/Ski.gs` 0.23.0, Version 3): Halt eines Lifts stört die Gleichmässigkeit nicht mehr (CV nur über bewegte Intervalle), sichere Lifte wachsen an den Enden um bis zu 60 s über „weiche“ Punkte (Station, Abbremsen), Pausen bis 2 min zwischen zwei Liftabschnitten zählen zum Lift. Test mit erfundener Spur: Lift mit Halt und Abbremsen 218 von 263 s erkannt (vorher 0). Danach in den Optionen „Ski nachrechnen“. Offen: gleiche Linie wiedererkennen, Höhe als Hilfe |
 | 0.22.0 | 2026-12-18 | v0.22 Namen der Radfahrten: `docs/routen.js` 0.22.0 (`fahrtName`, `fahrtPendeln`, `aktName`): Fahrten mit Garmins Standardnamen heißen „Start → Ziel“, ab 15 km mit bis zu 3 Zwischenorten, Runden „A → B → C → A“, Pendelfahrten (Start und Ziel häufige Orte) mit „· Pendeln“; eigene Namen bleiben. Historie: Filter „Pendeln“ (`historie.js`). Nur Anzeige in der App, nichts im Sheet. Kein neues APK |
 | 0.21.0 | 2026-12-18 | v0.21 Lifte auf der Karte: `gas/Ski.gs` 0.21.0 speichert den Lift-Weg (Polyline, 15 m) je Skitag im Blatt „Ski“ (Spalte `lifte_pfad`, Version 2); `gas/WebApp.gs` Aktion `spur` liefert `lifte`; `docs/karte.js` zeichnet die Lifte orange gestrichelt über die Spur. Danach in den Optionen einmal „Ski nachrechnen“ (ersetzt die Zeilen der Version 1). Kein neues APK |
 | 0.20.0 | 2026-12-17 | v0.20 Aktivminuten: Das feste Laufziel (2 Läufe/Woche) ist entfernt (Karte, Serie, Abzeichen, Einstellung, Meldungen); es bleibt das Aktivziel (200). Mindestregel für alle Sportarten: mindestens die Bewegungszeit in Minuten als Punkte, bei Ski die Skizeit (ohne Lifte); Garmins Wert gilt, wenn er höher ist; nur ab 2023 und bei plausiblen Aktivitäten. „Punkte“ heißen in der Oberfläche „Aktivminuten“ (Sportminuten + Alltagsminuten); Code-Namen und Einstellungsschlüssel bleiben. Spalte `skiRegel` heißt `regel` (`gas/WebApp.gs`, `gas/Meldungen.gs`, `docs/*`). Nach dem Deploy einmal „Von Garmin holen“. Kein neues APK nötig |
