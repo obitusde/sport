@@ -1,6 +1,7 @@
 /**
  * form.js – Ansicht „Form“: Wo stehe ich sportlich? Relative Werte statt absoluter.
- * Version: 0.16.0 (2026-11-29)
+ * Version: 0.20.0 (2026-12-17)
+ * Ab 0.20.0: „Punkte“ heißen Aktivminuten (Sportminuten + Alltagsminuten), nur die Beschriftung.
  *
  * Alles wird mit dem eigenen Schnitt verglichen:
  * - Formstand: Ø der letzten 4 abgeschlossenen Wochen gegenüber dem Ø der letzten
@@ -64,14 +65,14 @@ function formText(v) {
   return 'deutlich unter deinem Schnitt';
 }
 
-/** Durchschnittliche Sportpunkte pro Woche der letzten 12 Monate (ab 2023). */
+/** Durchschnittliche Aktivminuten pro Woche der letzten 12 Monate (ab 2023). */
 function punkteSchnitt() {
   const wochen = letzteWochen(52).filter(w => w >= PUNKTE_START);
   return wochen.length >= 4 ? mittel(wochen.map(w => woche(w).pkt)) : null;
 }
 
 const FORM_METRIKEN = [
-  { key: 'pkt', name: 'Punkte', wert: w => w.pkt, format: x => zahlFormat0.format(x) + ' Pkt', abPunkte: true },
+  { key: 'pkt', name: 'Aktivminuten', wert: w => w.pkt, format: x => zahlFormat0.format(x) + ' Min.', abPunkte: true },
   { key: 'zeit', name: 'Aktive Zeit', wert: w => w.min, format: x => dauer(x) },
   { key: 'laeufe', name: 'Läufe', wert: w => w.laeufe, format: x => dezimal1.format(x) },
   { key: 'laufen', name: 'Lauf-km', wert: w => w.km.laufen, format: x => km(x) },
@@ -139,14 +140,14 @@ function punkteDiagramm() {
   wochen.forEach((w, i) => {
     const v = werte[i];
     const klasse = w.getTime() === diese.getTime() ? 'bar-jetzt' : (ziel && v >= ziel ? 'bar-ja' : 'bar-nein');
-    svg += `<rect class="${klasse}" x="${(i * bw + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(H - unten - y(v)).toFixed(1)}" rx="2"><title>KW ${kalenderwoche(w)}: ${v} Punkte</title></rect>`;
+    svg += `<rect class="${klasse}" x="${(i * bw + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(H - unten - y(v)).toFixed(1)}" rx="2"><title>KW ${kalenderwoche(w)}: ${v} Aktivminuten</title></rect>`;
     if (i === 0 || w.getMonth() !== wochen[i - 1].getMonth()) {
       svg += `<text class="achse" x="${(i * bw + 1).toFixed(1)}" y="${H - 4}">${MONATE[w.getMonth()].slice(0, 3)}</text>`;
     }
   });
   if (ziel) svg += `<line class="linie-ziel" x1="0" x2="${B}" y1="${y(ziel).toFixed(1)}" y2="${y(ziel).toFixed(1)}"/>`;
   if (schnitt) svg += `<line class="linie-schnitt" x1="0" x2="${B}" y1="${y(schnitt).toFixed(1)}" y2="${y(schnitt).toFixed(1)}"/>`;
-  return `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="Sportpunkte pro Woche der letzten 26 Wochen">${svg}</svg>
+  return `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="Sportminuten pro Woche der letzten 26 Wochen">${svg}</svg>
     <div class="legende"><span><i class="lg-ja"></i>Ziel erreicht</span><span><i class="lg-nein"></i>nicht erreicht</span><span><i class="lg-jetzt"></i>diese Woche</span>
       ${ziel ? `<span><i class="lg-ziel"></i>Ziel ${ziel}</span>` : ''}${schnitt ? `<span><i class="lg-schnitt"></i>dein Schnitt ${zahlFormat0.format(schnitt)}</span>` : ''}</div>`;
 }
@@ -236,7 +237,7 @@ function jahresVergleich() {
   const jetzt = summe(j);
   const vorher = summe(j - 1);
   const zeilen = [
-    { name: 'Sportpunkte', key: 'pkt', format: x => zahlFormat0.format(x), nur: j - 1 >= 2023 }, // ohne Alltag: Schritte erst ab 2026
+    { name: 'Sportminuten', key: 'pkt', format: x => zahlFormat0.format(x), nur: j - 1 >= 2023 }, // ohne Alltag: Schritte erst ab 2026
     { name: 'Aktive Zeit', key: 'zeit', format: x => zahlFormat0.format(x / 60) + ' h', nur: true },
     { name: 'Läufe', key: 'laeufe', format: x => zahlFormat0.format(x), nur: true },
     { name: 'Lauf-km', key: 'laufen', format: x => km(x), nur: true },
@@ -287,7 +288,7 @@ function ansichtForm() {
 
   // 3. Sportpunkte pro Woche
   const diagramm = punkteDiagramm();
-  if (diagramm) html += '<h2>Sportpunkte pro Woche</h2><section class="karte">' + diagramm + '</section>';
+  if (diagramm) html += '<h2>Sportminuten pro Woche</h2><section class="karte">' + diagramm + '</section>';
 
   // 4. Laufökonomie
   const lo = laufoekonomie();

@@ -1,6 +1,6 @@
 /**
  * Meldungen.gs – Texte für die Benachrichtigungen der Android-App
- * Version: 0.17.0 (2026-12-08)
+ * Version: 0.20.0 (2026-12-17)
  *
  * Aufruf über die Web-App: aktion=meldung&art=<art>
  *   test        feste Test-Meldung (Diagnose der ganzen Kette)
@@ -17,6 +17,8 @@
  * zeigen „Punkte: 135 von 150 (95 Sport + 40 Alltag)“.
  * Ab 0.10.0 sind die Jahres-Abzeichen persönlich (Bronze, Silber, Gold, Rekord aus den
  * eigenen Vorjahren, Ski in Skitagen), gleiche Regeln wie jahresStufen in docs/app.js.
+ *
+ * Ab 0.20.0: Kein Laufziel mehr (nur noch das Aktivziel); „Punkte“ heißen Aktivminuten.
  *
  * Die Regeln entsprechen der App (docs/app.js): Woche Montag bis Sonntag, Serien mit
  * offener laufender Woche, Sportpunkte ab 2023, Grenzen für unrealistische Aktivitäten,
@@ -132,9 +134,9 @@ function meldungWoche_(wochen, montag) {
   return wochen[meldungSchluessel_(montag)] || { laeufe: 0, pkt: 0, sport: 0, alltag: 0 };
 }
 
-/** „Punkte: 135 von 150 (95 Sport + 40 Alltag) ✓“ */
+/** „Aktivminuten: 135 von 200 (95 Sport + 40 Alltag) ✓“ */
 function meldungPunkteText_(w, ziel) {
-  return 'Punkte: ' + w.pkt + ' von ' + ziel + (w.alltag ? ' (' + w.sport + ' Sport + ' + w.alltag + ' Alltag)' : '') +
+  return 'Aktivminuten: ' + w.pkt + ' von ' + ziel + (w.alltag ? ' (' + w.sport + ' Sport + ' + w.alltag + ' Alltag)' : '') +
     (w.pkt >= ziel ? ' ✓' : '');
 }
 
@@ -177,10 +179,6 @@ function meldungErinnerung_(liste, einst, heute) {
   const w = meldungWoche_(wochen, meldungMontag_(heute));
   const teile = [];
   let offen = false;
-  if (einst.wochenzielLaeufe > 0) {
-    teile.push('Läufe: ' + w.laeufe + ' von ' + einst.wochenzielLaeufe + (w.laeufe >= einst.wochenzielLaeufe ? ' ✓' : ''));
-    if (w.laeufe < einst.wochenzielLaeufe) offen = true;
-  }
   if (einst.wochenzielPunkte > 0) {
     teile.push(meldungPunkteText_(w, einst.wochenzielPunkte));
     if (w.pkt < einst.wochenzielPunkte) offen = true;
@@ -241,22 +239,15 @@ function meldungRueckblick_(liste, einst, jetzt) {
     return s.vorher ? name + ': Serie von ' + s.vorher + ' Wochen gerissen' : null;
   };
 
-  if (einst.wochenzielLaeufe > 0) {
-    zeilen.push('Läufe: ' + w.laeufe + ' von ' + einst.wochenzielLaeufe + (w.laeufe >= einst.wochenzielLaeufe ? ' ✓' : ''));
-  }
   if (einst.wochenzielPunkte > 0) {
     zeilen.push(meldungPunkteText_(w, einst.wochenzielPunkte));
-  }
-  if (einst.wochenzielLaeufe > 0 && liste.length) {
-    const t = serieText('Laufziel', meldungSerie_(wochen, function (x) { return x.laeufe >= einst.wochenzielLaeufe; }, liste[0].datum, heute));
-    if (t) zeilen.push(t);
   }
   if (einst.wochenzielPunkte > 0) {
     const t = serieText('Aktivziel', meldungSerie_(wochen, function (x) { return x.pkt >= einst.wochenzielPunkte; }, new Date(2023, 0, 2), heute));
     if (t) zeilen.push(t);
   }
 
-  // Sportpunkte im Vergleich zum Schnitt der letzten 52 abgeschlossenen Wochen (ab 2023)
+  // Aktivminuten im Vergleich zum Schnitt der letzten 52 abgeschlossenen Wochen (ab 2023)
   const werte = [];
   for (let i = 1; i <= 52; i++) {
     const m = meldungTagePlus_(montag, -7 * i);
@@ -264,7 +255,7 @@ function meldungRueckblick_(liste, einst, jetzt) {
   }
   if (werte.length >= 4) {
     const schnitt = werte.reduce(function (s, x) { return s + x; }, 0) / werte.length;
-    if (schnitt > 0) zeilen.push('Punkte: ' + Math.round(w.pkt / schnitt * 100) + ' % deines Schnitts');
+    if (schnitt > 0) zeilen.push('Aktivminuten: ' + Math.round(w.pkt / schnitt * 100) + ' % deines Schnitts');
   }
   const schritte = meldungSchritte_(montag);
   if (schritte) zeilen.push(schritte);

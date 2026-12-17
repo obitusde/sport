@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.19.0 (2026-12-16)
+ * Version: 0.20.0 (2026-12-17)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,9 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.20.0: Das Laufziel (Karte, Serie, Abzeichen, Einstellung) ist weg; es bleibt das Aktivziel. Die Punkte heißen
+ *   jetzt Aktivminuten (Sportminuten + Alltagsminuten). Jede Aktivität zählt mindestens ihre Bewegungszeit (Server,
+ *   Ski: Skizeit); Detailansicht zeigt „Mindestregel; Garmin: …“.
  * Änderungen 0.19.0: Ski (a.ski vom Server): Skizeit, Zeit im Lift, Pause/Gehen, Abfahrten, Lifte sowie Tempo und
  *   Höchsttempo nur auf Abfahrten in der Detailansicht; Listen zeigen Skizeit und Tempo ohne Lifte. Die Skiregel
  *   der Sportpunkte nimmt die Skizeit. Wartungsknopf „Ski nachrechnen“.
@@ -77,7 +80,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.19.0';
+const APP_VERSION = '0.20.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -113,7 +116,7 @@ const dezimal2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maxi
 
 /** Standardwerte der Einstellungen (gleich wie EINSTELLUNGEN in gas/WebApp.gs). */
 const STANDARD_EINSTELLUNGEN = {
-  wochenzielLaeufe: 2, wochenzielPunkte: 200, alltagPunkte: 1, alltagFrei: 6000, alltagProPunkt: 400
+  wochenzielPunkte: 200, alltagPunkte: 1, alltagFrei: 6000, alltagProPunkt: 400
 };
 /** Tage mit mehr Schritten gelten als unrealistisch (gleich wie SCHRITTE_MAX in gas/Schritte.gs). */
 const SCHRITTE_MAX = 50000;
@@ -536,7 +539,7 @@ function benachrichtigungenHtml() {
   return `<h2>Benachrichtigungen</h2>
   <section class="karte">
     ${erlaubt ? '' : `<div class="hinweis-box">Benachrichtigungen sind für die App ausgeschaltet. <button class="knopf klein" data-aktion="nb-erlauben">Erlauben</button></div>`}
-    ${schalter('erinnerung', 'Erinnerung', 'Nur wenn ein Wochenziel noch offen ist')}
+    ${schalter('erinnerung', 'Erinnerung', 'Nur wenn das Aktivziel noch offen ist')}
     <div class="zeit-wahl ${k.erinnerung.an ? '' : 'aus'}">${tagWahl('erinnerung')} ${stundeWahl('erinnerung')}</div>
     ${schalter('rueckblick', 'Wochenrückblick', 'Ziele, Serien, Vergleich mit deinem Schnitt')}
     <div class="zeit-wahl ${k.rueckblick.an ? '' : 'aus'}">${tagWahl('rueckblick')} ${stundeWahl('rueckblick')}</div>
@@ -678,12 +681,6 @@ function serieAuswerten(erfuellt, ab) {
   return { aktuell: vorher + (aktuellErreicht ? 1 : 0), aktuellErreicht, laengste, laengsteBis, erreicht };
 }
 
-function serieLaufen() {
-  const ziel = Number(zustand.einstellungen.wochenzielLaeufe) || 0;
-  if (!ziel || !zustand.aktivitaeten.length) return null;
-  return serieAuswerten(w => w.laeufe >= ziel, zustand.aktivitaeten[0].datum);
-}
-
 function seriePunkte() {
   const ziel = Number(zustand.einstellungen.wochenzielPunkte) || 0;
   if (!ziel) return null;
@@ -745,7 +742,7 @@ function bestmarken() {
   let pktBest = null;
   wochenIndex().forEach((w, k) => { if (w.hatPkt && (!pktBest || w.pkt > pktBest.pkt)) pktBest = { pkt: w.pkt, datum: lokalesDatum(k), geschaetzt: w.geschaetzt }; });
   if (pktBest) {
-    ergebnis.weitere.push({ titel: 'Meiste Punkte in einer Woche', wert: (pktBest.geschaetzt ? '≈ ' : '') + pktBest.pkt,
+    ergebnis.weitere.push({ titel: 'Meiste Aktivminuten in einer Woche', wert: (pktBest.geschaetzt ? '≈ ' : '') + pktBest.pkt,
       unter: '', datum: pktBest.datum, datumText: 'KW ' + kalenderwoche(pktBest.datum) + '/' + pktBest.datum.getFullYear() });
   }
   return ergebnis;
@@ -851,7 +848,7 @@ function wochenErfolge(w) {
   const punkte = [];
   const istDiese = zustand.wocheVersatz === 0;
 
-  // Wochenbilanz nach Sportpunkten
+  // Wochenbilanz nach Sportminuten
   if (w.start >= PUNKTE_START && w.pkt > 0) {
     let n = 0;
     let gefunden = null;
@@ -860,19 +857,19 @@ function wochenErfolge(w) {
       if (woche(x).pkt >= w.pkt) { gefunden = x; break; }
     }
     const vorsatz = istDiese ? 'Bisher beste Woche' : 'Beste Woche';
-    if (!gefunden) punkte.push({ text: vorsatz + ' seit Beginn der Sportpunkte (2023)', stark: true });
+    if (!gefunden) punkte.push({ text: vorsatz + ' seit Beginn der Sportminuten (2023)', stark: true });
     else if (n > 8) punkte.push({ text: vorsatz + ' seit ' + MONATE[gefunden.getMonth()] + ' ' + gefunden.getFullYear(), stark: true });
     else if (n >= 4) punkte.push({ text: vorsatz + ' seit ' + n + ' Wochen', stark: true });
     const vor = woche(tagePlus(w.start, -7));
     if (vor.hatPkt) {
       const diff = w.pkt - vor.pkt;
-      if (diff > 0) punkte.push({ text: '+' + diff + ' Sportpunkte gegenüber der Vorwoche' });
+      if (diff > 0) punkte.push({ text: '+' + diff + ' Sportminuten gegenüber der Vorwoche' });
     }
   }
 
   // Erstmals erreichte Serien-Stufen in dieser Woche
   const k = schluessel(w.start);
-  [[serieLaufen(), 'Laufziel'], [seriePunkte(), 'Aktivziel']].forEach(([s, name]) => {
+  [[seriePunkte(), 'Aktivziel']].forEach(([s, name]) => {
     if (!s) return;
     SERIEN_STUFEN.forEach(stufe => {
       if (s.erreicht[stufe] && schluessel(s.erreicht[stufe]) === k) {
@@ -1041,7 +1038,6 @@ function ansichtWoche() {
   </header>`;
 
   html += aktualisierenZeile();
-  html += zielKarte(w);
   html += punkteKarte(w);
   html += schritteKarte(w);
   html += erfolgeKarte(w);
@@ -1058,7 +1054,7 @@ function ansichtWoche() {
       if (x.km) werte.push('<b>' + km(x.km) + '</b>');
       if (x.min) werte.push(dauer(x.min));
       if (x.hm) werte.push(zahlFormat0.format(x.hm) + ' hm');
-      if (x.hatPkt) werte.push((x.geschaetzt ? '≈ ' : '') + x.pkt + ' Pkt');
+      if (x.hatPkt) werte.push((x.geschaetzt ? '≈ ' : '') + x.pkt + ' Min.');
       return `<div class="summe" style="--farbe: var(--${s.key})">
         <div class="summe-kopf"><span class="summe-name">${s.name}</span><span class="summe-anzahl">${x.anzahl}×</span></div>
         <div class="summe-werte">${werte.join(' · ') || '–'}</div>
@@ -1087,44 +1083,6 @@ function ansichtWoche() {
   return html;
 }
 
-function zielKarte(w) {
-  if (!w.ziel) {
-    return `<section class="karte"><div class="ziel-zeile"><div class="ziel-zahl">${w.laeufe} <small>Läufe</small></div></div>
-      <p class="leise">Kein Wochenziel gesetzt (Einstellungen).</p></section>`;
-  }
-  const punkte = [];
-  for (let i = 0; i < Math.max(w.ziel, w.laeufe); i++) {
-    const klasse = i < Math.min(w.laeufe, w.ziel) ? 'voll' : (i < w.laeufe ? 'extra' : '');
-    punkte.push(`<span class="ziel-punkt ${klasse}"></span>`);
-  }
-  const fehlt = Math.max(0, w.ziel - w.laeufe);
-  let text;
-  let klasse;
-  if (!fehlt) {
-    text = w.laeufe > w.ziel ? 'Ziel erreicht, ' + (w.laeufe - w.ziel) + ' Lauf extra' : 'Ziel erreicht';
-    klasse = 'gut';
-  } else if (zustand.wocheVersatz === 0) {
-    text = 'Noch ' + fehlt + (fehlt === 1 ? ' Lauf' : ' Läufe') + ' · ' +
-      (w.restTage === 1 ? 'nur noch heute' : w.restTage + ' Tage übrig (mit heute)');
-    klasse = 'offen';
-  } else {
-    text = 'Ziel verfehlt, ' + fehlt + (fehlt === 1 ? ' Lauf' : ' Läufe') + ' zu wenig';
-    klasse = 'verfehlt';
-  }
-
-  const serieHtml = zustand.wocheVersatz === 0 ? serieZeile(serieLaufen(), 'Laufziel') : '';
-
-  return `<section class="karte" aria-label="Laufziel">
-    <div class="ziel-zeile">
-      <div class="ziel-zahl">${w.laeufe} <small>von ${w.ziel} Läufen</small></div>
-      <span class="ziel-art">Laufziel</span>
-    </div>
-    <div class="ziel-punkte">${punkte.join('')}</div>
-    <div class="ziel-text ${klasse}">${text}</div>
-    ${serieHtml}
-  </section>`;
-}
-
 function serieZeile(s, name) {
   if (!s) return '';
   const unter = s.aktuellErreicht ? 'inklusive dieser Woche'
@@ -1138,12 +1096,12 @@ function serieZeile(s, name) {
 /** Aktivziel: Sportpunkte der Woche. */
 function punkteKarte(w) {
   if (w.ende < PUNKTE_START) {
-    return '<section class="karte" style="margin-top:12px"><p class="leise" style="margin:0">Punkte gibt es ab 2023 (Intensitätsminuten von Garmin).</p></section>';
+    return '<section class="karte"><p class="leise" style="margin:0">Aktivminuten gibt es ab 2023 (Intensitätsminuten von Garmin).</p></section>';
   }
   const ziel = w.zielPunkte;
   const ca = w.geschaetzt ? '<span class="ca">≈</span>' : '';
   if (!ziel) {
-    return `<section class="karte" style="margin-top:12px"><div class="ziel-zeile"><div class="ziel-zahl">${ca}${w.pkt} <small>Punkte</small></div><span class="ziel-art">Aktivziel</span></div>
+    return `<section class="karte"><div class="ziel-zeile"><div class="ziel-zahl">${ca}${w.pkt} <small>Aktivminuten</small></div><span class="ziel-art">Aktivziel</span></div>
       <p class="leise">Kein Aktivziel gesetzt (Einstellungen).</p></section>`;
   }
   const anteil = Math.min(1, w.pkt / ziel);
@@ -1151,25 +1109,25 @@ function punkteKarte(w) {
   let text;
   let klasse;
   if (!fehlt) {
-    text = w.pkt > ziel ? 'Ziel erreicht, ' + (w.pkt - ziel) + ' Punkte extra' : 'Ziel erreicht';
+    text = w.pkt > ziel ? 'Ziel erreicht, ' + (w.pkt - ziel) + ' Aktivminuten extra' : 'Ziel erreicht';
     klasse = 'gut';
   } else if (zustand.wocheVersatz === 0) {
-    text = 'Noch ' + fehlt + ' Punkte · ' + (w.restTage === 1 ? 'nur noch heute' : w.restTage + ' Tage übrig (mit heute)');
+    text = 'Noch ' + fehlt + ' Aktivminuten · ' + (w.restTage === 1 ? 'nur noch heute' : w.restTage + ' Tage übrig (mit heute)');
     klasse = 'offen';
   } else {
-    text = 'Ziel verfehlt, ' + fehlt + ' Punkte zu wenig';
+    text = 'Ziel verfehlt, ' + fehlt + ' Aktivminuten zu wenig';
     klasse = 'verfehlt';
   }
-  return `<section class="karte" aria-label="Aktivziel" style="margin-top:12px">
+  return `<section class="karte" aria-label="Aktivziel">
     <div class="ziel-zeile">
-      <div class="ziel-zahl">${ca}${w.pkt} <small>von ${ziel} Punkten</small></div>
+      <div class="ziel-zahl">${ca}${w.pkt} <small>von ${ziel} Aktivminuten</small></div>
       <span class="ziel-art">Aktivziel</span>
     </div>
     <div class="balken" style="--farbe: var(--aktiv)"><span style="width:${(anteil * 100).toFixed(1)}%"></span></div>
     <div class="ziel-text ${klasse}">${text}</div>
-    ${w.alltag ? `<p class="leise klein-text">${w.sport} Sportpunkte + ${w.alltag} Alltagspunkte (Schritte)</p>` : ''}
+    ${w.alltag ? `<p class="leise klein-text">${w.sport} Sportminuten + ${w.alltag} Alltagsminuten (Schritte)</p>` : ''}
     ${schnittZeile(w)}
-    ${w.geschaetzt ? '<p class="leise klein-text">≈ enthält geschätzte Punkte für Aktivitäten ohne Intensitätsminuten.</p>' : ''}
+    ${w.geschaetzt ? '<p class="leise klein-text">≈ enthält geschätzte Minuten für Aktivitäten ohne Intensitätsminuten.</p>' : ''}
     ${zustand.wocheVersatz === 0 ? serieZeile(seriePunkte(), 'Aktivziel') : ''}
   </section>`;
 }
@@ -1180,7 +1138,7 @@ function schnittZeile(w) {
   if (!s) return '';
   const v = w.pkt / s;
   const wann = zustand.wocheVersatz === 0 ? 'diese Woche bisher' : 'diese Woche';
-  return `<p class="leise klein-text">Dein Schnitt (12 Monate): ${zahlFormat0.format(s)} Punkte pro Woche · ${wann} <b class="${formKlasse(v)}-text">${prozent(v)}</b></p>`;
+  return `<p class="leise klein-text">Dein Schnitt (12 Monate): ${zahlFormat0.format(s)} Aktivminuten pro Woche · ${wann} <b class="${formKlasse(v)}-text">${prozent(v)}</b></p>`;
 }
 
 function erfolgeKarte(w) {
@@ -1208,7 +1166,7 @@ function schritteKarte(w) {
     // Stand von heute groß, der Wochenschnitt klein darunter
     kopf = `<div class="ziel-zahl klein">${zahlFormat0.format(heute)} <small>Schritte heute</small></div>`;
     if (alltagHeute) {
-      unten += `<span class="leise">davon im Alltag ${zahlFormat0.format(alltagHeute.alltag)} (ohne Aktivitäten) · ${alltagHeute.pkt} ${alltagHeute.pkt === 1 ? 'Punkt' : 'Punkte'} heute</span><br>`;
+      unten += `<span class="leise">davon im Alltag ${zahlFormat0.format(alltagHeute.alltag)} (ohne Aktivitäten) · ${alltagHeute.pkt} Alltagsminuten heute</span><br>`;
     }
   }
   if (woche.length) {
@@ -1224,7 +1182,7 @@ function schritteKarte(w) {
     else unten += `<span class="leise">${text}</span>`;
     if (heute === undefined && vergleich) unten += `<span class="leise">${vergleich.slice(3)}</span>`;
   }
-  if (w.alltag) unten += `<br><span class="leise">Alltagspunkte diese Woche: ${w.alltag}</span>`;
+  if (w.alltag) unten += `<br><span class="leise">Alltagsminuten diese Woche: ${w.alltag}</span>`;
   return `<section class="karte" aria-label="Schritte" style="margin-top:12px">
     <div class="ziel-zeile">${kopf}<span class="ziel-art">Schritte</span></div>
     <p class="klein-text" style="margin-top:6px">${unten}</p>
@@ -1342,7 +1300,6 @@ function jahresAbzeichenHtml() {
 
 function ansichtErfolge() {
   if (!zustand.aktivitaeten.length) return '<h1>Erfolge</h1><div class="karte leer">Noch keine Daten geladen.</div>';
-  const sl = serieLaufen();
   const sp = seriePunkte();
   const serieKarte = (s, name, ziel, farbe, einheit) => `<section class="karte">
     <div class="ziel-zeile"><b>${name}</b><span class="leise">${ziel ? ziel + ' ' + einheit + ' pro Woche' : 'kein Ziel gesetzt'}</span></div>
@@ -1350,8 +1307,7 @@ function ansichtErfolge() {
   </section>`;
 
   let html = '<div class="titel-zeile"><h1>Erfolge</h1>' + HILFE_KNOPF + '</div><h2>Serien</h2>';
-  html += serieKarte(sl, 'Laufziel', zustand.einstellungen.wochenzielLaeufe, 'laufen', 'Läufe');
-  html += serieKarte(sp, 'Aktivziel', zustand.einstellungen.wochenzielPunkte, 'aktiv', 'Sportpunkte');
+  html += serieKarte(sp, 'Aktivziel', zustand.einstellungen.wochenzielPunkte, 'aktiv', 'Aktivminuten');
   html += '<p class="leise klein-text">Aktivziel ab 2023. Rückwirkend gilt das aktuelle Ziel.</p>';
 
   const b = bestmarken();
@@ -1552,26 +1508,24 @@ async function wartungKopieren() {
 function ansichtEinstellungen() {
   const v = verbindung();
   const st = zustand.status;
-  const ziel = Number(zustand.einstellungen.wochenzielLaeufe) || 0;
   const zielPunkte = Number(zustand.einstellungen.wochenzielPunkte) || 0;
 
   return `<h1>Einstellungen</h1>
 
   <button class="knopf voll" data-aktion="hilfe">So funktioniert die App</button>
 
-  <h2>Wochenziele</h2>
+  <h2>Wochenziel</h2>
   <section class="karte zaehler-karte">
-    ${zaehlerHtml(ziel, 'ziel-minus', 'ziel-plus', 0, 14, 'Läufe pro Woche', 'Montag bis Sonntag')}
-    ${zaehlerHtml(zielPunkte, 'punkte-minus', 'punkte-plus', 0, 1000, 'Punkte pro Woche', 'Sport + Alltag · Standard 200, Minimum der WHO 150')}
+    ${zaehlerHtml(zielPunkte, 'punkte-minus', 'punkte-plus', 0, 1000, 'Aktivminuten pro Woche', 'Sport + Alltag · Standard 200, Minimum der WHO 150')}
   </section>
   <section class="karte">
     <label class="schalter-zeile">
-      <span><b>Alltagspunkte aus Schritten</b><small>Handy-Schritte außerhalb von Aktivitäten zählen zum Aktivziel</small></span>
+      <span><b>Alltagsminuten aus Schritten</b><small>Handy-Schritte außerhalb von Aktivitäten zählen zum Aktivziel</small></span>
       <input type="checkbox" data-einst="alltagPunkte" ${Number(zustand.einstellungen.alltagPunkte) ? 'checked' : ''} ${v.token ? '' : 'disabled'}>
     </label>
     <div class="zaehler-karte ${Number(zustand.einstellungen.alltagPunkte) ? '' : 'aus'}">
-      ${zaehlerHtml(Number(zustand.einstellungen.alltagFrei), 'frei-minus', 'frei-plus', 0, 20000, 'Schritte frei pro Tag', 'ohne Punkte · Standard 6000')}
-      ${zaehlerHtml(Number(zustand.einstellungen.alltagProPunkt), 'propunkt-minus', 'propunkt-plus', 20, 2000, 'Schritte pro Punkt', 'Standard 400')}
+      ${zaehlerHtml(Number(zustand.einstellungen.alltagFrei), 'frei-minus', 'frei-plus', 0, 20000, 'Schritte frei pro Tag', 'ohne Minuten · Standard 6000')}
+      ${zaehlerHtml(Number(zustand.einstellungen.alltagProPunkt), 'propunkt-minus', 'propunkt-plus', 20, 2000, 'Schritte pro Aktivminute', 'Standard 400')}
     </div>
   </section>
 
@@ -1731,7 +1685,7 @@ function ansichtDetail() {
   html += tourHinweisHtml(a);
 
   if (a.unplausibel) {
-    html += `<div class="hinweis-box">Diese Aktivität ist unrealistisch (${esc(a.unplausibel)}). Vermutlich lief die Aufzeichnung im Auto oder Zug weiter. Sie zählt nicht für Kilometer, Höhenmeter, Bestmarken und Vergleiche, Sportpunkte zählen weiter.</div>`;
+    html += `<div class="hinweis-box">Diese Aktivität ist unrealistisch (${esc(a.unplausibel)}). Vermutlich lief die Aufzeichnung im Auto oder Zug weiter. Sie zählt nicht für Kilometer, Höhenmeter, Bestmarken und Vergleiche, Sportminuten zählen weiter.</div>`;
   }
 
   html += detailSpurHtml(a);
@@ -1758,8 +1712,8 @@ function ansichtDetail() {
   if (a.puls) kz.push(kennzahl(a.puls + (d.pulsMax ? ' / ' + d.pulsMax : ''), d.pulsMax ? 'Puls Ø / max' : 'Ø Puls'));
   if (d.kalorien) kz.push(kennzahl(zahlFormat0.format(d.kalorien) + ' kcal', 'Kalorien'));
   if (typeof a.pkt === 'number') {
-    const unter = a.skiRegel ? 'Sportpunkte (Skiregel: ' + (a.skiRegel === 'skizeit' ? 'Skizeit' : 'Bewegungszeit') + (typeof a.pktGarmin === 'number' ? '; Garmin: ' + a.pktGarmin : '') + ')'
-      : a.pktGeschaetzt ? 'Sportpunkte (geschätzt)' : 'Sportpunkte';
+    const unter = a.regel ? 'Sportminuten (Mindestregel: ' + (a.regel === 'skizeit' ? 'Skizeit' : 'Bewegungszeit') + (typeof a.pktGarmin === 'number' ? '; Garmin: ' + a.pktGarmin : '') + ')'
+      : a.pktGeschaetzt ? 'Sportminuten (geschätzt)' : 'Sportminuten';
     kz.push(kennzahl((a.pktGeschaetzt ? '≈ ' : '') + a.pkt, unter));
   }
   if (a.minGesamt && a.min && a.minGesamt - a.min >= 1) kz.push(kennzahl(dauer(a.minGesamt), 'Gesamtzeit'));
@@ -1924,14 +1878,12 @@ document.addEventListener('click', async ereignis => {
     case 'woche-zurueck': zustand.wocheVersatz--; zeichnen(); break;
     case 'woche-vor': zustand.wocheVersatz = Math.min(0, zustand.wocheVersatz + 1); zeichnen(); break;
     case 'zu-einstellungen': zustand.ansicht = 'einstellungen'; zeichnen(); break;
-    case 'ziel-minus': zielAendern('wochenzielLaeufe', -1, 14, 'Laufziel'); break;
-    case 'ziel-plus': zielAendern('wochenzielLaeufe', 1, 14, 'Laufziel'); break;
     case 'punkte-minus': zielAendern('wochenzielPunkte', -10, 1000, 'Aktivziel'); break;
     case 'punkte-plus': zielAendern('wochenzielPunkte', 10, 1000, 'Aktivziel'); break;
     case 'frei-minus': zielAendern('alltagFrei', -500, 20000, 'Schritte frei'); break;
     case 'frei-plus': zielAendern('alltagFrei', 500, 20000, 'Schritte frei'); break;
-    case 'propunkt-minus': zielAendern('alltagProPunkt', -25, 2000, 'Schritte pro Punkt', 20); break;
-    case 'propunkt-plus': zielAendern('alltagProPunkt', 25, 2000, 'Schritte pro Punkt', 20); break;
+    case 'propunkt-minus': zielAendern('alltagProPunkt', -25, 2000, 'Schritte pro Aktivminute', 20); break;
+    case 'propunkt-plus': zielAendern('alltagProPunkt', 25, 2000, 'Schritte pro Aktivminute', 20); break;
     case 'karte-touren':
       karteZustand.nurTouren = !karteZustand.nurTouren;
       karteZustand.sicht = null;
@@ -1970,7 +1922,7 @@ document.addEventListener('change', ereignis => {
     zeichnen();
   }
   const einst = ereignis.target.closest('[data-einst]');
-  if (einst) einstellungAendern(einst.dataset.einst, einst.checked ? 1 : 0, 'Alltagspunkte');
+  if (einst) einstellungAendern(einst.dataset.einst, einst.checked ? 1 : 0, 'Alltagsminuten');
   if (ereignis.target.closest('[data-karte="jahr"]')) {
     karteZustand.jahr = ereignis.target.value;
     karteZustand.sicht = null; // auf die Spuren des Jahres zoomen
@@ -2042,7 +1994,7 @@ async function einstellungenUmstellen016() {
     schreiben('sport.umstellung016', true);
     schritteZusammenfuehren();
     zeichnen();
-    meldung('Neue Werte gesetzt: 200 Punkte pro Woche, 6\'000 Schritte frei, 400 pro Punkt.');
+    meldung('Neue Werte gesetzt: 200 Aktivminuten pro Woche, 6\'000 Schritte frei, 400 pro Aktivminute.');
   } catch (e) { /* beim nächsten Start nochmal */ }
 }
 

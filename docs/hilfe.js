@@ -1,6 +1,6 @@
 /**
  * hilfe.js – Erklär-Seite „So funktioniert die App“
- * Version: 0.19.0 (2026-12-16)
+ * Version: 0.20.0 (2026-12-17)
  *
  * Erreichbar über das „?“ in „Form“ und „Erfolge“ sowie über die Einstellungen.
  * Werte wie Ziele und Grenzen werden aus app.js gelesen, damit der Text stimmt,
@@ -9,7 +9,6 @@
 'use strict';
 
 function ansichtHilfe() {
-  const zielL = Number(zustand.einstellungen.wochenzielLaeufe) || 0;
   const zielP = Number(zustand.einstellungen.wochenzielPunkte) || 0;
   const grenzen = Object.keys(GRENZEN).map(sa =>
     `${SPORT_NAME[sa]}: mehr als ${GRENZEN[sa].kmh} km/h im Schnitt oder länger als ${GRENZEN[sa].km} km`).join('<br>');
@@ -22,29 +21,29 @@ function ansichtHilfe() {
     ${abschnitt('Das Wichtigste in Kürze', `
       <p>Deine Uhr schickt alles an Garmin Connect. Jede Nacht um 3 Uhr holt die App neue Aktivitäten ab, tagsüber auf Knopfdruck mit „Von Garmin holen“.</p>
       <p>Die Einstellungen findest du unten in der Leiste unter <b>„Optionen“</b> (Zahnrad).</p>
-      <p>Die App misst dich an <b>zwei Wochenzielen</b> (Montag bis Sonntag) und vor allem an <b>dir selbst</b>: Unter „Form“ siehst du, ob du gerade mehr oder weniger machst als sonst.</p>`)}
+      <p>Die App misst dich an einem <b>Wochenziel</b> in Aktivminuten (Montag bis Sonntag) und vor allem an <b>dir selbst</b>: Unter „Form“ siehst du, ob du gerade mehr oder weniger machst als sonst.</p>`)}
 
-    ${abschnitt('Sportpunkte', `
-      <p>Sportpunkte machen verschiedene Sportarten vergleichbar. Sie sind Garmins <b>Intensitätsminuten</b>: Die Uhr zählt anhand deines Pulses, wie lange du dich angestrengt hast.</p>
+    ${abschnitt('Aktivminuten', `
+      <p><b>Aktivminuten</b> machen verschiedene Sportarten vergleichbar. Grundlage sind Garmins <b>Intensitätsminuten</b>: Die Uhr zählt anhand deines Pulses, wie lange du dich angestrengt hast.</p>
       <ul>
-        <li><b>Moderate Minute</b> (z. B. zügiges Wandern, lockeres Radeln) = 1 Punkt</li>
-        <li><b>Intensive Minute</b> (z. B. Laufen, steil bergauf) = 2 Punkte</li>
+        <li><b>Moderate Minute</b> (z. B. zügiges Wandern, lockeres Radeln) = 1 Minute</li>
+        <li><b>Intensive Minute</b> (z. B. Laufen, steil bergauf) = 2 Minuten</li>
       </ul>
       <p>Darum zählt eine lange Wanderung oder ein Skitag oft so viel wie mehrere Läufe, ein gemütlicher Spaziergang dagegen wenig.</p>
       <p><b>≈ geschätzt:</b> Hat Garmin für eine Aktivität keine Intensitätsminuten (z. B. ohne Pulsmessung), schätzt die App sie aus der Dauer: Minuten × dein persönlicher Durchschnitt für diese Sportart.</p>
-      <p><b>Ski:</b> Garmins Puls-Minuten sind auf dem Lift und in Pausen tief, ein ganzer Skitag ergäbe zu wenig. Darum zählt für Ski mindestens die <b>Skizeit</b> in Minuten als Punkte (Skifahren ist mässig intensiv). Garmins Bewegungszeit enthält die Liftfahrten, deshalb erkennt die App Lifte, Abfahrten und Pausen selbst aus der Spur (nach Tempo: ein Lift fährt gleichmässig und fast geradlinig; Lifte zählen nicht). In der Detailansicht stehen Skizeit, Lift, Pause, Anzahl Abfahrten und Lifte sowie das Tempo nur auf Abfahrten. Ohne diese Auswertung zählt vorläufig die Bewegungszeit; die Auswertung läuft beim Import und nachträglich über Optionen → Wartung → „Ski nachrechnen“.</p>
-      <p>Sportpunkte gibt es <b>ab 2023</b>. Davor hat Garmin keine Intensitätsminuten gespeichert.</p>`)}
+      <p><b>Mindestregel:</b> Garmin zählt nach dem Puls. Wer ruhig radelt oder Ski fährt, hat einen niedrigen Puls, obwohl es echte Bewegung ist. Darum zählt jede Aktivität <b>mindestens ihre Bewegungszeit</b> in Minuten; Garmins Wert gilt, wenn er höher ist. In der Detailansicht steht dann „Mindestregel“ und Garmins eigener Wert.</p>
+      <p><b>Ski:</b> Garmins Bewegungszeit enthält die Liftfahrten. Die App erkennt Lifte, Abfahrten und Pausen darum selbst aus der Spur (nach Tempo: ein Lift fährt gleichmässig und fast geradlinig). Für Ski zählt die <b>Skizeit</b>, Lifte zählen nicht. In der Detailansicht stehen Skizeit, Lift, Pause, Anzahl Abfahrten und Lifte sowie das Tempo nur auf Abfahrten. Ohne diese Auswertung zählt vorläufig die Bewegungszeit; sie läuft beim Import und nachträglich über Optionen → Wartung → „Ski nachrechnen“.</p>
+      <p>Aktivminuten gibt es <b>ab 2023</b>. Davor hat Garmin keine Intensitätsminuten gespeichert.</p>`)}
 
-    ${abschnitt('Alltagspunkte aus Schritten', `
-      <p>Auch Bewegung im Alltag zählt: Die Android-App zählt die Schritte des Handys. Schritte, die während einer aufgezeichneten Garmin-Aktivität gezählt wurden, zieht die App ab – dafür gibt es schon Sportpunkte von der Uhr.</p>
-      <p>Aus den übrigen <b>Alltagsschritten</b> werden Punkte: Die ersten <b>${zahlFormat0.format(Number(zustand.einstellungen.alltagFrei))} Schritte</b> am Tag zählen nicht (Grundbewegung), danach gibt es <b>1 Punkt pro ${zahlFormat0.format(Number(zustand.einstellungen.alltagProPunkt))} Schritte</b>. ${Number(zustand.einstellungen.alltagPunkte) ? '' : '<b>Zurzeit ausgeschaltet.</b>'}</p>
+    ${abschnitt('Alltagsminuten aus Schritten', `
+      <p>Auch Bewegung im Alltag zählt: Die Android-App zählt die Schritte des Handys. Schritte, die während einer aufgezeichneten Garmin-Aktivität gezählt wurden, zieht die App ab – dafür gibt es schon Sportminuten.</p>
+      <p>Aus den übrigen <b>Alltagsschritten</b> werden Alltagsminuten: Die ersten <b>${zahlFormat0.format(Number(zustand.einstellungen.alltagFrei))} Schritte</b> am Tag zählen nicht (Grundbewegung), danach gibt es <b>1 Minute pro ${zahlFormat0.format(Number(zustand.einstellungen.alltagProPunkt))} Schritte</b>. ${Number(zustand.einstellungen.alltagPunkte) ? '' : '<b>Zurzeit ausgeschaltet.</b>'}</p>
       <p>Warum diese Zahlen: Studien sehen den größten Nutzen bei etwa 7000–9000 Schritten pro Tag. Die Grundbewegung ohne Sport liegt bei vielen zwischen 3000 und 5000 Schritten, normale Alltagsschritte sind lockerer als zügiges Gehen (rund 100 Schritte pro Minute gelten als moderate Bewegung). Deshalb sind die Standardwerte vorsichtig: <b>6000 Schritte frei, 400 pro Punkt</b>. 10'000 Schritte ergeben so 10 Punkte pro Tag, also etwa 70 pro Woche; den Rest des Aktivziels (Standard 200, Minimum der WHO 150) liefert der Sport. Mit dem Update 0.16 wurden diese Werte einmal für dich gesetzt.</p>
       <p>Alle Werte lassen sich unter Einstellungen ändern oder ganz ausschalten. Tage mit mehr als ${zahlFormat0.format(SCHRITTE_MAX)} Schritten gelten als unrealistisch und zählen nicht.</p>`)}
 
-    ${abschnitt('Die zwei Wochenziele', `
-      <p><b>Laufziel:</b> ${zielL} ${zielL === 1 ? 'Lauf' : 'Läufe'} pro Woche. Laufband zählt mit.</p>
-      <p><b>Aktivziel:</b> ${zielP} Punkte pro Woche: Sportpunkte (jede Sportart) plus Alltagspunkte (Schritte). 150 ist die Empfehlung von Garmin und der WHO (Minimum), für mehr Fitness sind 200–250 sinnvoll.</p>
-      <p>Beide Ziele änderst du unter Einstellungen. Sie gelten auf allen Geräten.</p>`)}
+    ${abschnitt('Das Wochenziel', `
+      <p><b>Aktivziel:</b> ${zielP} Aktivminuten pro Woche: Sportminuten (jede Sportart) plus Alltagsminuten (Schritte). 150 ist die Empfehlung von Garmin und der WHO (Minimum), für mehr Fitness sind 200–250 sinnvoll.</p>
+      <p>Das Ziel änderst du unter Einstellungen. Es gilt auf allen Geräten. Ein festes Laufziel gibt es nicht mehr; Läufe zählen wie jeder andere Sport.</p>`)}
 
     ${abschnitt('Serien und Abzeichen', `
       <p>Eine <b>Serie</b> zählt, wie viele Wochen hintereinander du ein Ziel erreicht hast. Die laufende Woche bricht die Serie nicht, solange sie noch nicht vorbei ist. Sobald du das Ziel erreichst, zählt sie mit.</p>
@@ -73,22 +72,22 @@ function ansichtHilfe() {
 
     ${abschnitt('Bestzeiten und Bestmarken', `
       <p><b>Bestzeiten</b> (1 km, 5 km, 10 km) kommen aus Garmins schnellsten Abschnitten eines Laufs. Hat Garmin keinen, nimmt die App die Durchschnitts-Pace eines Laufs, der mindestens so lang war („Ø des ganzen Laufs“). Laufband zählt hier nicht.</p>
-      <p><b>Bestmarken</b>: längster Lauf, längste Radtour, längste Wanderung, meiste Höhenmeter an einem Tag, meiste Sportpunkte in einer Woche. Bei den Höhenmetern zählt Pistenski nicht mit, weil Garmin dort die Liftfahrten mitrechnet; Skitouren zählen.</p>`)}
+      <p><b>Bestmarken</b>: längster Lauf, längste Radtour, längste Wanderung, meiste Höhenmeter an einem Tag, meiste Aktivminuten in einer Woche. Bei den Höhenmetern zählt Pistenski nicht mit, weil Garmin dort die Liftfahrten mitrechnet; Skitouren zählen.</p>`)}
 
     ${abschnitt('Unrealistische Aktivitäten', `
       <p>Manchmal läuft die Aufzeichnung im Auto oder Zug weiter. Solche Aktivitäten erkennt die App an diesen Grenzen:</p>
       <p class="leise">${grenzen}</p>
-      <p>Sie bleiben in der Liste („zählt nicht“), zählen aber nicht für Kilometer, Höhenmeter, Zeit, Bestmarken und Vergleiche. Sportpunkte zählen weiter, weil sie auf dem Puls beruhen.</p>`)}
+      <p>Sie bleiben in der Liste („zählt nicht“), zählen aber nicht für Kilometer, Höhenmeter, Zeit, Bestmarken und Vergleiche. Sportminuten zählen weiter, weil sie auf dem Puls beruhen.</p>`)}
 
     ${abschnitt('Android-App und Benachrichtigungen', `
       <p>Die Android-App zeigt dieselbe Oberfläche wie die Webseite und kann zusätzlich Benachrichtigungen schicken. Sie wird in GitHub gebaut; neue Versionen meldet sie selbst („Update verfügbar“).</p>
-      <p><b>Erinnerung:</b> zur eingestellten Zeit, aber nur, wenn ein Wochenziel noch offen ist. <b>Wochenrückblick:</b> Ziele, Serien und Vergleich mit deinem Schnitt; Montag bis Donnerstag über die vergangene Woche, sonst über die laufende. <b>Erfolge:</b> neue Bestzeiten, Bestmarken und Jahres-Abzeichen, sobald neue Aktivitäten importiert sind.</p>
+      <p><b>Erinnerung:</b> zur eingestellten Zeit, aber nur, wenn das Aktivziel noch offen ist. <b>Wochenrückblick:</b> Ziele, Serien und Vergleich mit deinem Schnitt; Montag bis Donnerstag über die vergangene Woche, sonst über die laufende. <b>Erfolge:</b> neue Bestzeiten, Bestmarken und Jahres-Abzeichen, sobald neue Aktivitäten importiert sind.</p>
       <p>Die App prüft etwa stündlich im Hintergrund und zusätzlich um 23:55 und zur Zeit der Bewegungs-Erinnerung (Standard 15 Uhr: wenig Schritte und noch keine Aktivität). Damit Android sie nicht ausbremst, unter Einstellungen → Schrittzähler den Akku auf „Freigeben“ stellen. Einstellen kannst du alles unter Einstellungen → Benachrichtigungen.</p>`)}
 
     ${abschnitt('Schritte vom Handy', `
       <p>Die Android-App liest den eingebauten Schrittzähler des Handys. Er zählt ohnehin ständig mit und braucht praktisch keinen Akku; GPS wird nicht verwendet.</p>
       <p>Gezählt wird nur, wenn du das Handy dabei hast, und erst ab der Installation. Die Schritte der Garmin-Uhr zählen nicht dazu, damit nichts doppelt zählt.</p>
-      <p>In der Wochenansicht siehst du die Schritte pro Tag und den Wochenschnitt im Vergleich zu den 90 Tagen davor; unter „Form“ die letzten 28 Tage im Vergleich zu deinem Schnitt (ab 3 Wochen Daten). Schritte zählen nicht als Sportpunkte.</p>`)}
+      <p>In der Wochenansicht siehst du die Schritte pro Tag und den Wochenschnitt im Vergleich zu den 90 Tagen davor; unter „Form“ die letzten 28 Tage im Vergleich zu deinem Schnitt (ab 3 Wochen Daten). Schritte zählen als Alltagsminuten, nicht als Sportminuten.</p>`)}
 
     ${abschnitt('Karte', `
       <p>Die Karte zeigt alle aufgezeichneten Spuren von Wanderungen, Radfahrten, Skitagen und (zuschaltbar) Läufen als <b>Heatmap</b>: Je öfter du eine Strecke gegangen oder gefahren bist, desto dicker die Linie (1×, 2–4×, 5× und öfter). Die App legt dafür ein Raster von etwa 25 m über die Karte und zählt, wie viele verschiedene Aktivitäten durch jedes Feld gehen. Antippen zeigt alle Aktivitäten an dieser Stelle.</p>

@@ -1,6 +1,6 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.19.0 (2026-12-16)
+ * Version: 0.20.0 (2026-12-17)
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -56,6 +56,8 @@
  * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
  *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
+ * Änderungen 0.20.0: Mindestregel für alle Sportarten (Bewegungszeit, bei Ski die Skizeit) statt nur für Ski; die Spalte
+ *   skiRegel heißt jetzt regel. Laufziel entfällt (Meldungen.gs).
  * Änderungen 0.19.0: Skiregel nimmt die Skizeit statt der Bewegungszeit (Garmin zählt die Liftfahrten zur
  *   Bewegungszeit); skiRegel ist jetzt 'skizeit' | 'bewegung' (ohne Skizeit des Tages) | false. Neue Spalte „ski“
  *   = [Skizeit min, Lift min, Pause min, Abfahrten, Lifte, Ø km/h Abfahrt, max km/h, Ski-km] aus dem Blatt „Ski“
@@ -66,7 +68,7 @@
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.19.0';
+const WEBAPP_VERSION = '0.20.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -138,7 +140,7 @@ const EINSTELLUNGEN = {
 
 /** Spalten der kompakten Aktivitätsliste für die App. */
 const APP_SPALTEN = ['id', 'start', 'sportart', 'typ', 'name', 'km', 'min', 'minGesamt', 'hm', 'puls', 'gps',
-  'pkt', 'pktGeschaetzt', 's1k', 's5k', 's10k', 's21k', 'hmAb', 'ort', 'pktGarmin', 'skiRegel', 'ski'];
+  'pkt', 'pktGeschaetzt', 's1k', 's5k', 's10k', 's21k', 'hmAb', 'ort', 'pktGarmin', 'regel', 'ski'];
 
 // ---------------------------------------------------------------------------
 // Einstieg
@@ -330,22 +332,24 @@ function aktivitaetenKompakt_() {
         }
       }
     }
-    // Skiregel: mindestens die Skizeit (ohne Lifte) in Minuten als Punkte; ohne Skizeit des Tages die Bewegungszeit
+    // Mindestregel (ab 0.20.0 für alle Sportarten): mindestens die Bewegungszeit in Minuten als Punkte,
+    // bei Ski die Skizeit (ohne Lifte; ohne Auswertung des Tages vorläufig die Bewegungszeit).
+    // Garmins Wert gilt, wenn er höher ist. regel: 'skizeit' | 'bewegung' | false
     let pktGarmin = null;
-    let skiRegel = false;
+    let regel = false;
     let skiAngaben = null;
     const skiTag = z[i.sportart] === 'ski' ? skiTage[String(z[i.activityId])] : null;
     if (skiTag && skiTag.status === 'ok') {
       skiAngaben = [skiTag.ski, skiTag.lift, skiTag.pause, skiTag.abfahrten, skiTag.lifte, skiTag.vSki, skiTag.vMax, skiTag.km];
     }
-    if (z[i.sportart] === 'ski' && jahr(z) >= PUNKTE_AB_JAHR) {
+    if (jahr(z) >= PUNKTE_AB_JAHR) {
       const minBewegung = zahl(z[i.dauer_min]);
-      const minSki = skiAngaben ? Number(skiAngaben[0]) : minBewegung;
-      const plausibelSki = meldungPlausibel_({ sportart: 'ski', km: zahl(z[i.distanz_km]), min: minBewegung });
-      if (plausibelSki && minSki && Math.round(minSki) > (pkt || 0)) {
+      const minRegel = skiAngaben ? Number(skiAngaben[0]) : minBewegung;
+      const plausibelRegel = meldungPlausibel_({ sportart: z[i.sportart], km: zahl(z[i.distanz_km]), min: minBewegung });
+      if (plausibelRegel && minRegel && Math.round(minRegel) > (pkt || 0)) {
         pktGarmin = pkt;
-        pkt = Math.round(minSki);
-        skiRegel = skiAngaben ? 'skizeit' : 'bewegung';
+        pkt = Math.round(minRegel);
+        regel = skiAngaben ? 'skizeit' : 'bewegung';
         geschaetzt = false;
       }
     }
@@ -371,7 +375,7 @@ function aktivitaetenKompakt_() {
       typeof d.hmAb === 'number' ? d.hmAb : null,
       d.ort || null,
       pktGarmin,
-      skiRegel,
+      regel,
       skiAngaben
     ];
   });

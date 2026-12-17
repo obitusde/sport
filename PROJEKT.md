@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.19.0 (2026-12-16) – v0.19 Ski: Skizeit, Lifte, Abfahrten, Tempo ohne Lifte
+Version: 0.20.0 (2026-12-17) – v0.20 Aktivminuten für alle Sportarten, kein Laufziel mehr
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.20.0 | 2026-12-17 | v0.20 Aktivminuten: Das feste Laufziel (2 Läufe/Woche) ist entfernt (Karte, Serie, Abzeichen, Einstellung, Meldungen); es bleibt das Aktivziel (200). Mindestregel für alle Sportarten: mindestens die Bewegungszeit in Minuten als Punkte, bei Ski die Skizeit (ohne Lifte); Garmins Wert gilt, wenn er höher ist; nur ab 2023 und bei plausiblen Aktivitäten. „Punkte“ heißen in der Oberfläche „Aktivminuten“ (Sportminuten + Alltagsminuten); Code-Namen und Einstellungsschlüssel bleiben. Spalte `skiRegel` heißt `regel` (`gas/WebApp.gs`, `gas/Meldungen.gs`, `docs/*`). Nach dem Deploy einmal „Von Garmin holen“. Kein neues APK nötig |
 | 0.19.0 | 2026-12-16 | v0.19 Ski: `gas/Ski.gs` 0.19.0 (Blatt „Ski“, `skiNachrechnen`, `skiLesen_`, GPS-Sprung-Filter, Abfahrten ab 2 min und 12 km/h), `gas/WebApp.gs` 0.19.0 (Skiregel mit Skizeit, Spalte `ski`, `skiRegel` als 'skizeit'/'bewegung', Wartung `skiNeu`), `gas/Sammler.gs` (neue Skitage nach dem Import auswerten), `docs/app.js` 0.19.0 (Skifahren/Lift/Pause, Abfahrten/Lifte, Tempo ohne Lifte, Listen), `docs/historie.js` (Sortierung nach Tempo auf Abfahrten), `docs/hilfe.js`, Wartungsknopf „Ski nachrechnen“. Einmalig nach dem Update: Optionen → Wartung → „Ski nachrechnen“ |
 | 0.18.1 | 2026-12-15 | Fehler: „Skilifte erkennen“ brach mit „SKI_FUELL_LUECKE_S is not defined“ ab (Tippfehler im Namen der Konstante in `gas/Ski.gs` 0.18.1; mein Test hatte den Fall nicht ausgelöst). Sonst unverändert |
 | 0.18.0 | 2026-12-12 | v0.18 Ski: Ebene „Pisten & Lifte“ (`docs/karte.js` 0.18.0, bei Ski voreingestellt), Skiregel bei den Sportpunkten (`gas/WebApp.gs` 0.18.0: Spalten `pktGarmin`/`skiRegel`; `docs/app.js` 0.18.0 und `docs/hilfe.js` zeigen „Skiregel; Garmin: …“), Lift-Diagnose `gas/Ski.gs` 0.18.0 (neu; Wartung „Skilifte erkennen“ loggt für die 3 neuesten Skitage Zeiten, Tempo und Anzahl, keine Orte). Offen: Ergebnis der Diagnose am Skitag prüfen, dann 0.19 |
