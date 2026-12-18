@@ -1,6 +1,6 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.25.0 (2026-12-18)
+ * Version: 0.28.0 (2026-12-18)
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -56,6 +56,7 @@
  * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
  *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
+ * Änderungen 0.28.0: Bei Skitagen mit Auswertung ist „km“ die Strecke nur beim Skifahren; ski[8] = Lift-Strecke, ski[9] = Garmins Gesamtstrecke.
  * Änderungen 0.25.0: Wartung „skiTest“ (Lifte testen).
  * Änderungen 0.21.0: Aktion „spur" liefert zusätzlich „lifte" (Lift-Weg aus dem Blatt „Ski", Ski.gs).
  * Änderungen 0.20.0: Mindestregel für alle Sportarten (Bewegungszeit, bei Ski die Skizeit) statt nur für Ski; die Spalte
@@ -70,7 +71,7 @@
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.25.0';
+const WEBAPP_VERSION = '0.28.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -343,7 +344,8 @@ function aktivitaetenKompakt_() {
     let skiAngaben = null;
     const skiTag = z[i.sportart] === 'ski' ? skiTage[String(z[i.activityId])] : null;
     if (skiTag && skiTag.status === 'ok') {
-      skiAngaben = [skiTag.ski, skiTag.lift, skiTag.pause, skiTag.abfahrten, skiTag.lifte, skiTag.vSki, skiTag.vMax, skiTag.km];
+      skiAngaben = [skiTag.ski, skiTag.lift, skiTag.pause, skiTag.abfahrten, skiTag.lifte, skiTag.vSki, skiTag.vMax, skiTag.km,
+        typeof skiTag.liftKm === 'number' ? skiTag.liftKm : null, zahl(z[i.distanz_km])];
     }
     if (jahr(z) >= PUNKTE_AB_JAHR) {
       const minBewegung = zahl(z[i.dauer_min]);
@@ -363,7 +365,7 @@ function aktivitaetenKompakt_() {
       z[i.sportart],
       z[i.garminTyp],
       z[i.name],
-      zahl(z[i.distanz_km]),
+      skiAngaben && Number(skiAngaben[7]) > 0 ? Number(skiAngaben[7]) : zahl(z[i.distanz_km]),
       zahl(z[i.dauer_min]),
       zahl(z[i.dauer_gesamt_min]),
       zahl(z[i.hoehenmeter]),

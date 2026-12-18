@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.25.0 (2026-12-18)
+ * Version: 0.28.0 (2026-12-18)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,7 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.28.0: Ski: Distanz nur beim Skifahren, Strecke im Lift getrennt (Server liefert ski[8]).
  * Änderungen 0.25.0: Wartung „Lifte testen“.
  * Änderungen 0.22.0: Radfahrten heißen „Start → Ziel“ (routen.js), Namen in Woche und Detail über aktName().
  * Änderungen 0.21.0: Skikarte zeigt die Lifte in anderer Farbe (karte.js).
@@ -83,7 +84,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.25.0';
+const APP_VERSION = '0.28.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -1696,8 +1697,9 @@ function ansichtDetail() {
 
   // Kennzahlen
   const kz = [];
-  if (a.km) kz.push(kennzahl(km(a.km), 'Distanz'));
   const ski = a.sportart === 'ski' && Array.isArray(a.ski) ? a.ski : null;
+  if (a.km) kz.push(kennzahl(km(a.km), ski ? 'Distanz (nur Skifahren)' : 'Distanz'));
+  if (ski && typeof ski[8] === 'number' && ski[8] > 0) kz.push(kennzahl(km(ski[8]), 'Strecke im Lift'));
   if (ski) {
     // Ski: Garmins Bewegungszeit enthält die Liftfahrten; hier getrennt nach Skifahren, Lift und Pause
     kz.push(kennzahl(dauer(ski[0]), 'Skifahren'));

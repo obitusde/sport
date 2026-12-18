@@ -1,6 +1,8 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.26.0 (2026-12-18)
+ * Version: 0.28.0 (2026-12-18)
+ * Ab 0.28.0 (Version 6): Zusätzlich die Lift-Strecke je Skitag (Spalte lift_km, nach lifte_pfad); die App zeigt bei Ski die
+ *   Strecke nur beim Skifahren als Distanz und die Lift-Strecke getrennt.
  * Ab 0.26.0 (Version 5): Mindestdauer eines Lifts 150 s statt 120 s (am Skitag 12.12. war ein 2-Minuten-Stück auf flacher Piste
  *   fälschlich Lift; der kürzeste echte Lift dauerte 2,9 min). Abgleich mit Garmin am 12.12.: Skizeit 92 min (Garmin 91), 19 Abfahrten
  *   (Garmin 19), Höchsttempo 77,6 km/h (Garmin 78), Liftzeit 107 min (Garmin 114).
@@ -63,11 +65,11 @@ const SKI_WEICH_FENSTER_S = 8;      // kurzes Fenster fürs Wachsen: näher an d
 const SKI_ABFAHRT_MIN_S = 120;   // eine Abfahrt dauert mindestens so lange …
 const SKI_ABFAHRT_MIN_KMH = 12;  // … und ist im Schnitt mindestens so schnell (sonst Flachstück/Schieben)
 const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist ein GPS-Sprung
-const SKI_VERSION = 5;
+const SKI_VERSION = 6;
 const SKI_LIFT_TOLERANZ_M = 15;  // Vereinfachung des Lift-Wegs (Zellgrenze 50000 Zeichen)
 const BLATT_SKI = 'Ski';
 const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',
-  'ski_km', 'v_ski_kmh', 'v_max_kmh', 'version', 'lifte_pfad'];
+  'ski_km', 'v_ski_kmh', 'v_max_kmh', 'version', 'lifte_pfad', 'lift_km'];
 
 /** Die Einstellungen der Erkennung als Objekt (Schlüssel = Name ohne SKI_); skiTest überschreibt einzelne. */
 const SKI_STANDARD = {
@@ -342,9 +344,10 @@ function skiLesen_() {
   const aus = {};
   if (!b || b.getLastRow() < 2) return aus;
   // Ohne die letzte Spalte (Lift-Weg): zu gross für die Übersicht
-  b.getRange(2, 1, b.getLastRow() - 1, 12).getValues().forEach(function (z) {
+  const liftKm = b.getRange(2, 14, b.getLastRow() - 1, 1).getValues();
+  b.getRange(2, 1, b.getLastRow() - 1, 12).getValues().forEach(function (z, n) {
     if (Number(z[11]) < 1) return;
-    aus[String(z[0])] = { version: Number(z[11]), status: z[2], ski: z[3], lift: z[4], pause: z[5], abfahrten: z[6], lifte: z[7], km: z[8], vSki: z[9], vMax: z[10] };
+    aus[String(z[0])] = { liftKm: liftKm[n][0], version: Number(z[11]), status: z[2], ski: z[3], lift: z[4], pause: z[5], abfahrten: z[6], lifte: z[7], km: z[8], vSki: z[9], vMax: z[10] };
   });
   return aus;
 }
@@ -385,14 +388,14 @@ function skiNachrechnen(sekunden, maxAnzahl) {
     const r = skiAnalysieren_(punkte);
     const tag = String(z[i.start]).substring(0, 10);
     if (!r) {
-      const leer = [String(z[i.id]), tag, 'keine', '', '', '', '', '', '', '', '', SKI_VERSION, ''];
+      const leer = [String(z[i.id]), tag, 'keine', '', '', '', '', '', '', '', '', SKI_VERSION, '', ''];
       if (zeilen[leer[0]]) { blatt.getRange(zeilen[leer[0]], 1, 1, SKI_SPALTEN.length).setValues([leer]); ersetzt++; } else neu.push(leer);
       continue;
     }
     const s = skiZusammenfassung_(r);
     const m1 = function (sek) { return Math.round(sek / 6) / 10; };
     const zeile = [String(z[i.id]), tag, 'ok', m1(s.skiS), m1(s.liftS), m1(s.pauseS), s.abfahrten.length, s.lifte.length,
-      Math.round(s.skiM / 100) / 10, Math.round(s.skiKmh * 10) / 10, Math.round(s.vmaxKmh * 10) / 10, SKI_VERSION, skiLiftPfad_(r)];
+      Math.round(s.skiM / 100) / 10, Math.round(s.skiKmh * 10) / 10, Math.round(s.vmaxKmh * 10) / 10, SKI_VERSION, skiLiftPfad_(r), Math.round(s.liftM / 100) / 10];
     if (zeilen[zeile[0]]) { blatt.getRange(zeilen[zeile[0]], 1, 1, SKI_SPALTEN.length).setValues([zeile]); ersetzt++; } else neu.push(zeile);
   }
   if (neu.length) {
