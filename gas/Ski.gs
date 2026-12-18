@@ -1,6 +1,9 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.25.0 (2026-12-18)
+ * Version: 0.26.0 (2026-12-18)
+ * Ab 0.26.0 (Version 5): Mindestdauer eines Lifts 150 s statt 120 s (am Skitag 12.12. war ein 2-Minuten-Stück auf flacher Piste
+ *   fälschlich Lift; der kürzeste echte Lift dauerte 2,9 min). Abgleich mit Garmin am 12.12.: Skizeit 92 min (Garmin 91), 19 Abfahrten
+ *   (Garmin 19), Höchsttempo 77,6 km/h (Garmin 78), Liftzeit 107 min (Garmin 114).
  * Ab 0.25.0: Einstellungen der Erkennung als Objekt SKI_STANDARD (skiAnalysieren_ nimmt optional Überschreibungen);
  *   Testlauf skiTest (Wartung „Lifte testen“) probiert viele Einstellungen durch und loggt nur Zahlen.
  * Ab 0.24.0 (Version 4): Zweiter Durchgang mit längerem Fenster (±45 s, CV bis 0.7, Geradlinigkeit ab 0.93) für ruckelnde Lifte.
@@ -43,7 +46,7 @@ const SKI_LIFT_MIN_MS = 1.2;
 const SKI_LIFT_MAX_MS = 7.5;
 const SKI_LIFT_CV = 0.25;
 const SKI_LIFT_GERADE = 0.85;
-const SKI_LIFT_MIN_S = 120;
+const SKI_LIFT_MIN_S = 150;
 const SKI_LUECKE_S = 15;
 const SKI_FUELL_LUECKE_S = 25;   // Skifahren zwischen zwei Liften kürzer als das ist Lift
 const SKI_FUELL_PAUSE_S = 120;   // Pause (Lift hält an) zwischen zwei Liften kürzer als das ist Lift
@@ -60,7 +63,7 @@ const SKI_WEICH_FENSTER_S = 8;      // kurzes Fenster fürs Wachsen: näher an d
 const SKI_ABFAHRT_MIN_S = 120;   // eine Abfahrt dauert mindestens so lange …
 const SKI_ABFAHRT_MIN_KMH = 12;  // … und ist im Schnitt mindestens so schnell (sonst Flachstück/Schieben)
 const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist ein GPS-Sprung
-const SKI_VERSION = 4;
+const SKI_VERSION = 5;
 const SKI_LIFT_TOLERANZ_M = 15;  // Vereinfachung des Lift-Wegs (Zellgrenze 50000 Zeichen)
 const BLATT_SKI = 'Ski';
 const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',

@@ -1,6 +1,7 @@
 /**
  * Spuren.gs – GPS-Spuren für die Karte (Heatmap) und die Detailansicht
- * Version: 0.12.0 (2026-11-18)
+ * Version: 0.26.0 (2026-12-18)
+ * Ab 0.26.0: Nach einer Pause der Uhr (Lücke ab 5 min) wird die Linie unterbrochen und die ersten Punkte mit unmöglichem Tempo (GPS sucht neu) fallen weg. Gilt für neu geladene Spuren.
  *
  * Quelle: Originaldatei der Aktivität (ZIP mit FIT), Garmin-Endpunkt
  * /download-service/files/activity/{id} mit „Accept: *\/*“ (siehe Diagnose 0.1.1).
@@ -64,6 +65,9 @@ const SPUR_FILTER = {
   ski: { kmh: null, luecke: 1500, sprung: 200 }
 };
 const SPUR_FENSTER_S = 60;
+const SPUR_PAUSE_S = 300;        // Aufzeichnungslücke ab dieser Dauer (Pause der Uhr): Linie unterbrechen
+const SPUR_NEU_MS = 12;          // nach einer Pause sind die ersten Punkte unzuverlässig (GPS sucht neu): so lange weglassen, wie das Tempo darüber liegt
+const SPUR_NEU_MAX = 12;         // … höchstens so viele Punkte
 const SPUR_MIN_TEIL_M = 150;
 const SPUREN_SPORTARTEN = ['wandern', 'rad', 'ski', 'laufen'];
 const SPUR_TOLERANZ_GROB = 30;
@@ -424,21 +428,36 @@ function spurFiltern_(punkte, sportart) {
   // 1. Sprünge und Lücken
   let spruenge = 0;
   let stuecke = [];
+  const neustart = [];
   let aktuell = [punkte[0]];
   for (let i = 1; i < punkte.length; i++) {
     const p = punkte[i - 1];
     const q = punkte[i];
     const d = spurAbstand_(p, q);
     const dt = mitZeit && p[2] !== null && q[2] !== null ? q[2] - p[2] : null;
-    const sprung = d > g.luecke || (d > 50 && dt !== null && (dt <= 0 || d / dt * 3.6 > g.sprung));
+    const pause = dt !== null && dt > SPUR_PAUSE_S;
+    const sprung = pause || d > g.luecke || (d > 50 && dt !== null && (dt <= 0 || d / dt * 3.6 > g.sprung));
     if (sprung) {
       spruenge++;
       stuecke.push(aktuell);
       aktuell = [];
     }
+    if (pause) neustart.push(stuecke.length); // Nummer des Stücks, das nach der Pause beginnt
     aktuell.push(q);
   }
   stuecke.push(aktuell);
+
+  // 1b. Nach einer Pause der Uhr liefert das GPS oft zuerst falsche Punkte (springt und läuft zurück):
+  //     führende Punkte mit unmöglichem Anfangstempo weglassen
+  if (mitZeit) {
+    neustart.forEach(function (nr) {
+      const st = stuecke[nr];
+      let weg = 0;
+      while (st && weg < SPUR_NEU_MAX && weg < st.length - 1 &&
+          spurAbstand_(st[weg], st[weg + 1]) / Math.max(1, st[weg + 1][2] - st[weg][2]) > SPUR_NEU_MS) weg++;
+      if (weg) st.splice(0, weg);
+    });
+  }
 
   // 2. Zu schnelle Abschnitte
   let schnellM = 0;

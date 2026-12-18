@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.25.0 (2026-12-18) – v0.25 Testlauf „Lifte testen“
+Version: 0.26.0 (2026-12-18) – v0.26 Abgleich mit Garmin-Track, Lift ab 150 s, Spur nach Pause bereinigt
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.26.0 | 2026-12-18 | v0.26 Abgleich mit dem GPX des Skitags 12.12. (von Christof freigegeben, nur im Scratchpad, nicht im Repo): Skizeit 92 min (Garmin 91), 19 Abfahrten (Garmin 19), Vmax 77,6 (Garmin 78), Liftzeit 107 (Garmin 114). Ein 2-Minuten-Stück auf flacher Piste war fälschlich Lift: `SKI_LIFT_MIN_S` 150 (Version 5, danach „Ski nachrechnen“). `gas/Spuren.gs` 0.26.0: nach einer Pause der Uhr (Lücke ab 5 min) Linie unterbrechen und führende Punkte mit unmöglichem Tempo weglassen (der „Ausreißer“ nach der Mittagspause: GPS sprang 283 m weg und lief zurück). Gilt nur für neu geladene Spuren |
 | 0.25.0 | 2026-12-18 | v0.25 `gas/Ski.gs` 0.25.0: Einstellungen der Erkennung als `SKI_STANDARD` (überschreibbar), Testlauf `skiTest` (Wartung „Lifte testen“, App-Knopf in den Optionen) probiert 162 Einstellungen auf den 3 neuesten Skitagen durch und loggt je Zeile nur Zahlen (Lifte, Liftzeit, Skizeit, Pause, Abfahrten, Vmax). Verhalten der Erkennung unverändert |
 | 0.24.0 | 2026-12-18 | v0.24 Lifte (`gas/Ski.gs` 0.24.0, Version 4): zweiter Durchgang mit längerem Fenster (±45 s, CV bis 0,7, Geradlinigkeit ab 0,93) für ruckelnde Lifte; Protokoll „Skilifte erkennen“ nennt jeden Abschnitt ab 60 s mit Art, Dauer, Tempo, Geradlinigkeit, Gleichmässigkeit und Grund (nur Zahlen). Test mit erfundener ruckelnder Liftspur: vorher nicht erkannt, jetzt Lift. Danach „Ski nachrechnen“ |
 | 0.23.0 | 2026-12-18 | v0.23 Lifte besser erkennen (`gas/Ski.gs` 0.23.0, Version 3): Halt eines Lifts stört die Gleichmässigkeit nicht mehr (CV nur über bewegte Intervalle), sichere Lifte wachsen an den Enden um bis zu 60 s über „weiche“ Punkte (Station, Abbremsen), Pausen bis 2 min zwischen zwei Liftabschnitten zählen zum Lift. Test mit erfundener Spur: Lift mit Halt und Abbremsen 218 von 263 s erkannt (vorher 0). Danach in den Optionen „Ski nachrechnen“. Offen: gleiche Linie wiedererkennen, Höhe als Hilfe |
