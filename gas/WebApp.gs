@@ -1,6 +1,6 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.21.0 (2026-12-18)
+ * Version: 0.25.0 (2026-12-18)
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -56,6 +56,7 @@
  * Änderungen 0.16.0: Wartung „schritte“ (diagnoseSchritte in Schritte.gs); neue Standardwerte wochenzielPunkte 200,
  *   alltagFrei 6000, alltagProPunkt 400.
  * Änderungen 0.15.0: tourSetzen kennt die Korrekturen von, nach, neu und routenname (Touren.gs).
+ * Änderungen 0.25.0: Wartung „skiTest“ (Lifte testen).
  * Änderungen 0.21.0: Aktion „spur" liefert zusätzlich „lifte" (Lift-Weg aus dem Blatt „Ski", Ski.gs).
  * Änderungen 0.20.0: Mindestregel für alle Sportarten (Bewegungszeit, bei Ski die Skizeit) statt nur für Ski; die Spalte
  *   skiRegel heißt jetzt regel. Laufziel entfällt (Meldungen.gs).
@@ -69,7 +70,7 @@
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.21.0';
+const WEBAPP_VERSION = '0.25.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -81,6 +82,7 @@ const WARTUNG = {
   abgleich: { text: 'Abgleich-Diagnose (30 Tage)', fn: function () { diagnoseAbgleich(); } },
   schritte: { text: 'Schritte der letzten Tage prüfen', fn: function () { diagnoseSchritte(); } },
   ski: { text: 'Skilifte erkennen (3 neueste Skitage)', fn: function () { diagnoseSki(3); } },
+  skiTest: { text: 'Lifte testen (viele Einstellungen, nur Zahlen)', fn: function () { skiTest(3, 240); } },
   skiNeu: { text: 'Ski nachrechnen (alle Skitage, bis 4 Minuten)', fn: function () { skiNachrechnen(240); } },
   status: { text: 'Status des Sammlers', fn: function () { statusZeigen(); } }
 };

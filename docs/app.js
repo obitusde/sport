@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.22.0 (2026-12-18)
+ * Version: 0.25.0 (2026-12-18)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -52,6 +52,7 @@
  * allen Karten (karte.js).
  * Änderungen 0.14.0: Fotos aus dem Fotoschatz (fotos.js) in Detailansicht und Tour-Seite,
  * Abschnitt „Fotoschatz“ in den Einstellungen, Bildbetrachter (Zurück-Taste schließt ihn).
+ * Änderungen 0.25.0: Wartung „Lifte testen“.
  * Änderungen 0.22.0: Radfahrten heißen „Start → Ziel“ (routen.js), Namen in Woche und Detail über aktName().
  * Änderungen 0.21.0: Skikarte zeigt die Lifte in anderer Farbe (karte.js).
  * Änderungen 0.20.0: Das Laufziel (Karte, Serie, Abzeichen, Einstellung) ist weg; es bleibt das Aktivziel. Die Punkte heißen
@@ -82,7 +83,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.22.0';
+const APP_VERSION = '0.25.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -1458,6 +1459,7 @@ const WARTUNG_KNOEPFE = [
   { art: 'abgleich', text: 'Abgleich-Diagnose' },
   { art: 'schritte', text: 'Schritte prüfen' },
   { art: 'ski', text: 'Skilifte erkennen' },
+  { art: 'skiTest', text: 'Lifte testen' },
   { art: 'skiNeu', text: 'Ski nachrechnen' },
   { art: 'status', text: 'Status Sammler' }
 ];
