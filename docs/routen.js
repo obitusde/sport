@@ -1,6 +1,7 @@
 /**
  * routen.js – gleiche Routen erkennen und vergleichen (Rangliste)
- * Version: 0.22.0 (2026-12-18)
+ * Version: 0.28.1 (2026-12-18)
+ * Ab 0.28.1: Der Standardnamen-Test erkennt auch „Gravel/Offroad-Radfahren“ (und alles, was auf Radfahren, Radfahrt, Biken oder Cycling endet).
  * Ab 0.22.0: Einzelne Radfahrten mit Standardnamen heißen „Start → Ziel“, lange Fahrten mit bis zu 3 Zwischenzielen,
  *   Pendelfahrten mit „· Pendeln“ (fahrtName, fahrtPendeln, aktName am Ende der Datei).
  *
@@ -431,7 +432,7 @@ document.addEventListener('click', async ereignis => {
 // ---------------------------------------------------------------------------
 
 /** Nur Fahrten mit Garmins Standardnamen („Morges Radfahren“) bekommen den berechneten Namen; eigene Namen bleiben. */
-const FAHRT_STANDARDNAME = /(Radfahren|Rennradfahren|Mountainbiken|Gravel-?Radfahren|Radfahrt|Cycling|Road Cycling|Mountain Biking)\s*$/i;
+const FAHRT_STANDARDNAME = /(Rad(fahren|fahrt)|Mountainbiken|Cycling|Mountain Biking|Biking|Gravel)\s*$/i; // z. B. „Morges Gravel/Offroad-Radfahren“
 const FAHRT_ZWISCHEN_MIN_KM = 15;  // erst ab dieser Länge Zwischenziele
 const FAHRT_ZWISCHEN_MAX = 3;
 const fahrtenZustand = { cache: new Map(), stand: null };

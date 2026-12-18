@@ -1,6 +1,6 @@
 /**
  * app.js – Sport-App
- * Version: 0.28.0 (2026-12-18)
+ * Version: 0.28.1 (2026-12-18)
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -84,7 +84,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.28.0';
+const APP_VERSION = '0.28.1';
 
 const SPEICHER = {
   url: 'sport.url',
