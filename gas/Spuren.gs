@@ -1,6 +1,8 @@
 /**
  * Spuren.gs – GPS-Spuren für die Karte (Heatmap) und die Detailansicht
- * Version: 0.26.0 (2026-12-18)
+ * Version: 0.27.0 (2026-12-18)
+ * Ab 0.27.0: Einzelpunkt-Ausreißer (Hin- und Zurückspringen mit unmöglichem Tempo) fallen weg; SPUR_VERSION 4: alle Spuren werden einmal neu
+ *   geladen (neueste zuerst), der Zeitgeber rechnet danach auch die Skitage neu und richtet sich vom Sammler aus selbst ein.
  * Ab 0.26.0: Nach einer Pause der Uhr (Lücke ab 5 min) wird die Linie unterbrochen und die ersten Punkte mit unmöglichem Tempo (GPS sucht neu) fallen weg. Gilt für neu geladene Spuren.
  *
  * Quelle: Originaldatei der Aktivität (ZIP mit FIT), Garmin-Endpunkt
@@ -51,8 +53,8 @@ const SPUREN_SPALTEN = ['activityId', 'sportart', 'start', 'status', 'punkte', '
  * Version der Spur-Berechnung. Ältere Einträge werden neu berechnet, außer gute Spuren ab
  * SPUR_VERSION_OK (der Filter hat sich seitdem nicht geändert).
  */
-const SPUR_VERSION = 3;
-const SPUR_VERSION_OK = 2;
+const SPUR_VERSION = 4;
+const SPUR_VERSION_OK = 4;   // ab 0.27.0: alle Spuren werden mit dem neuen Filter einmal neu geladen (neueste zuerst)
 /**
  * Filter je Sportart: kmh = höchstes Tempo über 60 Sekunden (null = kein Tempofilter, Ski
  * hat Lifte und schnelle Abfahrten), luecke = größter Abstand zweier Punkte in Metern,
@@ -67,6 +69,8 @@ const SPUR_FILTER = {
 const SPUR_FENSTER_S = 60;
 const SPUR_PAUSE_S = 300;        // Aufzeichnungslücke ab dieser Dauer (Pause der Uhr): Linie unterbrechen
 const SPUR_NEU_MS = 12;          // nach einer Pause sind die ersten Punkte unzuverlässig (GPS sucht neu): so lange weglassen, wie das Tempo darüber liegt
+const SPUR_SPITZE_MS = { wandern: 8, laufen: 12, rad: 25, ski: 30 }; // Einzelpunkt-Ausreißer: beide Schritte schneller als das …
+const SPUR_SPITZE_UMWEG = 0.3;   // … und Luftlinie Vorgänger–Nachfolger höchstens so viel der beiden Schritte
 const SPUR_NEU_MAX = 12;         // … höchstens so viele Punkte
 const SPUR_MIN_TEIL_M = 150;
 const SPUREN_SPORTARTEN = ['wandern', 'rad', 'ski', 'laufen'];
@@ -199,6 +203,14 @@ function spurenNachladen(sekunden, maxAnzahl) {
   return { verarbeitet: verarbeitet, offen: offen };
 }
 
+/** Richtet den Zeitgeber ein, falls er fehlt (aufgerufen vom Sammler, wenn noch etwas offen ist). */
+function nachladenZeitgeberSicherstellen_() {
+  const da = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'spurenNachladenAutomatisch'; });
+  if (da) return;
+  ScriptApp.newTrigger('spurenNachladenAutomatisch').timeBased().everyMinutes(10).create();
+  log_('Zeitgeber eingerichtet: Spuren und Skitage werden alle 10 Minuten nachgerechnet, bis alles fertig ist.');
+}
+
 function spurenZeitgeberEinrichten() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'spurenNachladenAutomatisch') ScriptApp.deleteTrigger(t);
@@ -212,16 +224,23 @@ function spurenNachladenAutomatisch() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return;
   let ergebnis;
+  let skiOffen = 0;
   try {
-    ergebnis = spurenNachladen(270);
+    ergebnis = spurenNachladen(150);
+    // Danach die Skitage neu auswerten (Ski.gs); bei neuer Auswertungsversion läuft das so von allein
+    try {
+      skiOffen = skiNachrechnen(90).offen;
+    } catch (e) {
+      log_('Skitage konnten nicht ausgewertet werden: ' + e.message);
+    }
   } finally {
     lock.releaseLock();
   }
-  if (ergebnis && ergebnis.offen === 0) {
+  if (ergebnis && ergebnis.offen === 0 && skiOffen === 0) {
     ScriptApp.getProjectTriggers().forEach(function (t) {
       if (t.getHandlerFunction() === 'spurenNachladenAutomatisch') ScriptApp.deleteTrigger(t);
     });
-    log_('Alle Spuren geladen, Zeitgeber entfernt.');
+    log_('Alle Spuren geladen und alle Skitage ausgewertet, Zeitgeber entfernt.');
   }
 }
 
@@ -446,6 +465,29 @@ function spurFiltern_(punkte, sportart) {
     aktuell.push(q);
   }
   stuecke.push(aktuell);
+
+  // 1a. Einzelne Ausreißer: Punkt, zu dem die Spur mit unmöglichem Tempo hin- und gleich wieder zurückspringt
+  if (mitZeit) {
+    const grenzeSpitze = SPUR_SPITZE_MS[sportart] || SPUR_SPITZE_MS.wandern;
+    stuecke = stuecke.map(function (st) {
+      const aus = [];
+      for (let i = 0; i < st.length; i++) {
+        const vor = aus[aus.length - 1];
+        const nach = st[i + 1];
+        const p = st[i];
+        if (vor && nach && p[2] !== null && vor[2] !== null && nach[2] !== null) {
+          const dt1 = Math.max(1, p[2] - vor[2]);
+          const dt2 = Math.max(1, nach[2] - p[2]);
+          const a = spurAbstand_(vor, p);
+          const b = spurAbstand_(p, nach);
+          if (a > 30 && b > 30 && a / dt1 > grenzeSpitze && b / dt2 > grenzeSpitze &&
+              spurAbstand_(vor, nach) < SPUR_SPITZE_UMWEG * (a + b)) continue; // Ausreißer weglassen
+        }
+        aus.push(p);
+      }
+      return aus;
+    });
+  }
 
   // 1b. Nach einer Pause der Uhr liefert das GPS oft zuerst falsche Punkte (springt und läuft zurück):
   //     führende Punkte mit unmöglichem Anfangstempo weglassen

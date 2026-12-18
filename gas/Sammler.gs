@@ -1,6 +1,6 @@
 /**
  * Sammler.gs – Aktivitäten von Garmin ins Sheet „Aktivitaeten" übernehmen
- * Version: 0.19.0 (2026-12-16)
+ * Version: 0.27.0 (2026-12-18)
  *
  * Funktionen zum Ausführen im Script-Editor:
  * - sammelnTrockenlauf()  Diagnose: holt die Daten, schreibt nichts, loggt nur Zählungen
@@ -207,15 +207,24 @@ function sammelnIntern_(trocken, optionen) {
     } else {
       if (neu.length) schreiben_(blatt, neu);
       sportartenAktualisieren_(blatt, false);
+      let nachladenOffen = 0;
       try {
-        spurenNachladen(optionen.spurenSekunden || 60, 30);
+        nachladenOffen += spurenNachladen(optionen.spurenSekunden || 60, 30).offen;
       } catch (spurFehler) {
         log_('Spuren konnten nicht geladen werden: ' + spurFehler.message);
       }
       try {
-        skiNachrechnen(20, 3);
+        nachladenOffen += skiNachrechnen(20, 3).offen;
       } catch (skiFehler) {
         log_('Skitage konnten nicht ausgewertet werden: ' + skiFehler.message);
+      }
+      // Ist noch viel offen (neue Spurfilter- oder Skiversion), rechnet ein Zeitgeber von allein weiter
+      if (nachladenOffen > 5) {
+        try {
+          nachladenZeitgeberSicherstellen_();
+        } catch (zeitFehler) {
+          log_('Zeitgeber konnte nicht eingerichtet werden: ' + zeitFehler.message);
+        }
       }
       props.setProperties({
         LETZTER_IMPORT: Utilities.formatDate(jetzt, ZEITZONE, 'yyyy-MM-dd HH:mm:ss'),

@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.26.0 (2026-12-18) – v0.26 Abgleich mit Garmin-Track, Lift ab 150 s, Spur nach Pause bereinigt
+Version: 0.27.0 (2026-12-18) – v0.27 Alle Spuren neu bereinigt (automatisch), Skitage automatisch nachgerechnet
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.27.0 | 2026-12-18 | v0.27 `gas/Spuren.gs` 0.27.0: Filter gegen Einzelpunkt-Ausreißer (Hin- und Zurückspringen mit unmöglichem Tempo, je Sportart), zusammen mit dem Filter nach Pausen aus 0.26; `SPUR_VERSION`/`SPUR_VERSION_OK` 4: alle Spuren werden einmal neu geladen (neueste zuerst, Zeitgeber alle 10 min, Ratenlimit von Garmin wird respektiert). Der Zeitgeber rechnet danach die Skitage neu aus (`skiNachrechnen`) und entfernt sich, wenn beides fertig ist. `gas/Sammler.gs` 0.27.0 richtet den Zeitgeber selbst ein, wenn mehr als 5 Spuren oder Skitage offen sind (also auch nach künftigen Versionssprüngen). Eine vorhandene gute Spur wird nicht durch ein schlechteres Ergebnis ersetzt |
 | 0.26.0 | 2026-12-18 | v0.26 Abgleich mit dem GPX des Skitags 12.12. (von Christof freigegeben, nur im Scratchpad, nicht im Repo): Skizeit 92 min (Garmin 91), 19 Abfahrten (Garmin 19), Vmax 77,6 (Garmin 78), Liftzeit 107 (Garmin 114). Ein 2-Minuten-Stück auf flacher Piste war fälschlich Lift: `SKI_LIFT_MIN_S` 150 (Version 5, danach „Ski nachrechnen“). `gas/Spuren.gs` 0.26.0: nach einer Pause der Uhr (Lücke ab 5 min) Linie unterbrechen und führende Punkte mit unmöglichem Tempo weglassen (der „Ausreißer“ nach der Mittagspause: GPS sprang 283 m weg und lief zurück). Gilt nur für neu geladene Spuren |
 | 0.25.0 | 2026-12-18 | v0.25 `gas/Ski.gs` 0.25.0: Einstellungen der Erkennung als `SKI_STANDARD` (überschreibbar), Testlauf `skiTest` (Wartung „Lifte testen“, App-Knopf in den Optionen) probiert 162 Einstellungen auf den 3 neuesten Skitagen durch und loggt je Zeile nur Zahlen (Lifte, Liftzeit, Skizeit, Pause, Abfahrten, Vmax). Verhalten der Erkennung unverändert |
 | 0.24.0 | 2026-12-18 | v0.24 Lifte (`gas/Ski.gs` 0.24.0, Version 4): zweiter Durchgang mit längerem Fenster (±45 s, CV bis 0,7, Geradlinigkeit ab 0,93) für ruckelnde Lifte; Protokoll „Skilifte erkennen“ nennt jeden Abschnitt ab 60 s mit Art, Dauer, Tempo, Geradlinigkeit, Gleichmässigkeit und Grund (nur Zahlen). Test mit erfundener ruckelnder Liftspur: vorher nicht erkannt, jetzt Lift. Danach „Ski nachrechnen“ |
