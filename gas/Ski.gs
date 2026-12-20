@@ -2,7 +2,7 @@
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
  * Version: 0.29.0 (2026-12-20)
  * Ab 0.29.0 (Version 7): Höhe (4. Wert der Punkte aus der FIT-Datei, wenn vorhanden): Bergauf im Lifttempo ist Lift (auch ab 60 s und bei
- *   ruckelndem Tempo), ein „Lift“ ohne Steigung (flache Piste) ist Skifahren, Lift abwärts nur bei steilem Gefälle. Ohne Höhe (GPX/TCX) gilt
+ *   ruckelndem Tempo). Ein fast ebener Lift (gleichmässig, gerade, schneller als man fahren würde) bleibt Lift; die Mindestdauer 150 s gilt dafür weiter. Ohne Höhe (GPX/TCX) gilt
  *   die Erkennung wie bisher. Abgleich an zwei Skitagen (12.12. mit Garmin-Werten, 20.12. mit Höhen-Wahrheit): siehe PROJEKT.md.
  * Ab 0.28.0 (Version 6): Zusätzlich die Lift-Strecke je Skitag (Spalte lift_km, nach lifte_pfad); die App zeigt bei Ski die
  *   Strecke nur beim Skifahren als Distanz und die Lift-Strecke getrennt.
@@ -63,8 +63,6 @@ const SKI_STEIG_FENSTER_S = 15;
 const SKI_STEIG_V_MIN = 1.7;     // Mindesttempo (m/s) für einen Aufstieg per Lift (schneller als Gehen/Tourenski)
 const SKI_STEIG_GERADE = 0.75;
 const SKI_STEIG_MIN_S = 60;      // Aufstieg per Lift zählt schon ab dieser Dauer (Schlepplift, Zauberteppich)
-const SKI_FLACH_AB_MS = 0.3;     // Lift-Abschnitt mit mittlerer Steigung zwischen -SKI_ABWAERTS_MS und diesem Wert ist flach: Skifahren
-const SKI_ABWAERTS_MS = 0.7;     // Lift abwärts (Gondel ins Tal) fällt mindestens so schnell (m/s)
 const SKI_HALT_MS = 0.5;         // langsamer als das gilt als Halt (zählt nicht für die Gleichmässigkeit)
 const SKI_WEICH_S = 60;          // so weit wächst ein sicherer Lift an jedem Ende
 const SKI_WEICH_MIN_MS = 0.8;
@@ -108,8 +106,6 @@ const SKI_STANDARD = {
   STEIG_V_MIN: SKI_STEIG_V_MIN,
   STEIG_GERADE: SKI_STEIG_GERADE,
   STEIG_MIN_S: SKI_STEIG_MIN_S,
-  FLACH_AB_MS: SKI_FLACH_AB_MS,
-  ABWAERTS_MS: SKI_ABWAERTS_MS,
   HOEHE: true,
   TEMPO_MAX_MS: SKI_TEMPO_MAX_MS
 };
@@ -270,8 +266,6 @@ function skiAnalysieren_(rohPunkte, opt) {
     const dauerX = x.bis - x.von;
     const st = steigung(x);
     if (dauerX < P.LIFT_MIN_S && !(st !== null && st >= P.STEIG_MS && dauerX >= P.STEIG_MIN_S)) x.art = 'ski';
-    // Mit Höhe: ein „Lift“ ohne nennenswerte Steigung (flache Piste, Fahrweg) ist Skifahren; Lift abwärts nur, wenn steil
-    else if (st !== null && st > -P.ABWAERTS_MS && st < P.FLACH_AB_MS) x.art = 'ski';
   });
   a = zusammen(a);
 
