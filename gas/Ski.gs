@@ -1,6 +1,9 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.28.0 (2026-12-18)
+ * Version: 0.29.0 (2026-12-20)
+ * Ab 0.29.0 (Version 7): Höhe (4. Wert der Punkte aus der FIT-Datei, wenn vorhanden): Bergauf im Lifttempo ist Lift (auch ab 60 s und bei
+ *   ruckelndem Tempo), ein „Lift“ ohne Steigung (flache Piste) ist Skifahren, Lift abwärts nur bei steilem Gefälle. Ohne Höhe (GPX/TCX) gilt
+ *   die Erkennung wie bisher. Abgleich an zwei Skitagen (12.12. mit Garmin-Werten, 20.12. mit Höhen-Wahrheit): siehe PROJEKT.md.
  * Ab 0.28.0 (Version 6): Zusätzlich die Lift-Strecke je Skitag (Spalte lift_km, nach lifte_pfad); die App zeigt bei Ski die
  *   Strecke nur beim Skifahren als Distanz und die Lift-Strecke getrennt.
  * Ab 0.26.0 (Version 5): Mindestdauer eines Lifts 150 s statt 120 s (am Skitag 12.12. war ein 2-Minuten-Stück auf flacher Piste
@@ -55,6 +58,13 @@ const SKI_FUELL_PAUSE_S = 120;   // Pause (Lift hält an) zwischen zwei Liften k
 const SKI_LANG_FENSTER_S = 45;   // zweiter Durchgang: längeres Fenster …
 const SKI_LANG_CV = 0.7;         // … mit lockererer Gleichmässigkeit …
 const SKI_LANG_GERADE = 0.93;    // … aber strengerer Geradlinigkeit
+const SKI_STEIG_MS = 0.45;       // Höhe: so schnell bergauf (m/s, über ±SKI_STEIG_FENSTER_S) im Lifttempo ist Lift
+const SKI_STEIG_FENSTER_S = 15;
+const SKI_STEIG_V_MIN = 1.7;     // Mindesttempo (m/s) für einen Aufstieg per Lift (schneller als Gehen/Tourenski)
+const SKI_STEIG_GERADE = 0.75;
+const SKI_STEIG_MIN_S = 60;      // Aufstieg per Lift zählt schon ab dieser Dauer (Schlepplift, Zauberteppich)
+const SKI_FLACH_AB_MS = 0.3;     // Lift-Abschnitt mit mittlerer Steigung zwischen -SKI_ABWAERTS_MS und diesem Wert ist flach: Skifahren
+const SKI_ABWAERTS_MS = 0.7;     // Lift abwärts (Gondel ins Tal) fällt mindestens so schnell (m/s)
 const SKI_HALT_MS = 0.5;         // langsamer als das gilt als Halt (zählt nicht für die Gleichmässigkeit)
 const SKI_WEICH_S = 60;          // so weit wächst ein sicherer Lift an jedem Ende
 const SKI_WEICH_MIN_MS = 0.8;
@@ -65,7 +75,7 @@ const SKI_WEICH_FENSTER_S = 8;      // kurzes Fenster fürs Wachsen: näher an d
 const SKI_ABFAHRT_MIN_S = 120;   // eine Abfahrt dauert mindestens so lange …
 const SKI_ABFAHRT_MIN_KMH = 12;  // … und ist im Schnitt mindestens so schnell (sonst Flachstück/Schieben)
 const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist ein GPS-Sprung
-const SKI_VERSION = 6;
+const SKI_VERSION = 7;
 const SKI_LIFT_TOLERANZ_M = 15;  // Vereinfachung des Lift-Wegs (Zellgrenze 50000 Zeichen)
 const BLATT_SKI = 'Ski';
 const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',
@@ -93,6 +103,14 @@ const SKI_STANDARD = {
   LANG_CV: SKI_LANG_CV,
   LANG_GERADE: SKI_LANG_GERADE,
   HALT_MS: SKI_HALT_MS,
+  STEIG_MS: SKI_STEIG_MS,
+  STEIG_FENSTER_S: SKI_STEIG_FENSTER_S,
+  STEIG_V_MIN: SKI_STEIG_V_MIN,
+  STEIG_GERADE: SKI_STEIG_GERADE,
+  STEIG_MIN_S: SKI_STEIG_MIN_S,
+  FLACH_AB_MS: SKI_FLACH_AB_MS,
+  ABWAERTS_MS: SKI_ABWAERTS_MS,
+  HOEHE: true,
   TEMPO_MAX_MS: SKI_TEMPO_MAX_MS
 };
 
@@ -168,6 +186,40 @@ function skiAnalysieren_(rohPunkte, opt) {
   for (let i = 0; i < n; i++) if (m.art[i] === 'ski' && lang.art[i] === 'lift') m.art[i] = 'lift';
   const weichKurz = merkmale(P.WEICH_FENSTER_S).weich;
 
+  // Höhe (4. Wert der Punkte, wenn vorhanden): bergauf im Lifttempo ist Lift, auch wenn Tempo oder Richtung ruckeln
+  let hoehe = null;
+  if (P.HOEHE) {
+    const hv = p.map(function (x) { return typeof x[3] === 'number' ? x[3] : null; });
+    if (hv.filter(function (x) { return x !== null; }).length > n * 0.9) {
+      for (let i = 0; i < n; i++) if (hv[i] === null) hv[i] = i > 0 ? hv[i - 1] : (hv.find(function (x) { return x !== null; }));
+      hoehe = hv;
+    }
+  }
+  const hoeheBei = function (zeit) {
+    let lo = 0;
+    let hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (t[mid] < zeit) lo = mid + 1; else hi = mid;
+    }
+    return hoehe[lo];
+  };
+  if (hoehe) {
+    let lo = 0;
+    let hi = 0;
+    for (let i = 0; i < n; i++) {
+      while (t[lo] < t[i] - P.STEIG_FENSTER_S) lo++;
+      while (hi + 1 < n && t[hi + 1] <= t[i] + P.STEIG_FENSTER_S) hi++;
+      const dt = t[hi] - t[lo];
+      const T = sumT[hi] - sumT[lo];
+      if (dt < P.STEIG_FENSTER_S * 0.66 || T <= 0 || m.art[i] === 'lift') continue;
+      const D = sumD[hi] - sumD[lo];
+      const v = D / T;
+      const gerade = D > 0 ? spurAbstand_(p[lo], p[hi]) / D : 0;
+      if ((hoehe[hi] - hoehe[lo]) / dt >= P.STEIG_MS && v >= P.STEIG_V_MIN && v <= P.LIFT_MAX_MS && gerade >= P.STEIG_GERADE) m.art[i] = 'lift';
+    }
+  }
+
   // Sichere Lifte (Punkte-Läufe ab P.LIFT_MIN_S) wachsen an den Enden über „weiche“ Punkte (Station, Abbremsen)
   let lauf = 0;
   while (lauf < n) {
@@ -211,8 +263,16 @@ function skiAnalysieren_(rohPunkte, opt) {
         x.bis - x.von < (x.art === 'pause' ? P.FUELL_PAUSE_S : P.FUELL_LUECKE_S)) x.art = 'lift';
   });
   a = zusammen(a);
-  // Zu kurze Lift-Abschnitte sind Abfahrt
-  a.forEach(function (x) { if (x.art === 'lift' && x.bis - x.von < P.LIFT_MIN_S) x.art = 'ski'; });
+  // Zu kurze Lift-Abschnitte sind Abfahrt; mit Höhe zählt ein deutlicher Aufstieg schon ab P.STEIG_MIN_S
+  const steigung = function (x) { return hoehe && x.bis > x.von ? (hoeheBei(x.bis) - hoeheBei(x.von)) / (x.bis - x.von) : null; };
+  a.forEach(function (x) {
+    if (x.art !== 'lift') return;
+    const dauerX = x.bis - x.von;
+    const st = steigung(x);
+    if (dauerX < P.LIFT_MIN_S && !(st !== null && st >= P.STEIG_MS && dauerX >= P.STEIG_MIN_S)) x.art = 'ski';
+    // Mit Höhe: ein „Lift“ ohne nennenswerte Steigung (flache Piste, Fahrweg) ist Skifahren; Lift abwärts nur, wenn steil
+    else if (st !== null && st > -P.ABWAERTS_MS && st < P.FLACH_AB_MS) x.art = 'ski';
+  });
   a = zusammen(a);
 
   // Höchstes Tempo auf Abfahrten: Mittel über 5 Sekunden (einzelne GPS-Ausreißer zählen nicht)
@@ -436,6 +496,7 @@ function diagnoseSki(anzahl) {
       log_((n + 1) + '. ' + String(z[i.start]).substring(0, 10) + ': zu wenige Punkte mit Zeit (' + punkte.length + ')');
       return;
     }
+    log_('   Höhe vorhanden bei ' + punkte.filter(function (q) { return typeof q[3] === 'number'; }).length + ' von ' + punkte.length + ' Punkten');
     const s = skiZusammenfassung_(r);
     log_((n + 1) + '. ' + String(z[i.start]).substring(0, 10) + ': ' + punkte.length + ' Punkte; Bewegungszeit laut Garmin ' +
       min((z[i.min] || 0) * 60) + ' min, Gesamtzeit ' + min((z[i.minGesamt] || 0) * 60) + ' min');

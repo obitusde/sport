@@ -1,6 +1,7 @@
 /**
  * Spuren.gs – GPS-Spuren für die Karte (Heatmap) und die Detailansicht
- * Version: 0.27.0 (2026-12-18)
+ * Version: 0.29.0 (2026-12-20)
+ * Ab 0.29.0: fitPunkte_ liefert als 4. Wert die Höhe (FIT-Felder enhanced_altitude 78 oder altitude 2, Wert / 5 - 500) oder null.
  * Ab 0.27.0: Einzelpunkt-Ausreißer (Hin- und Zurückspringen mit unmöglichem Tempo) fallen weg; SPUR_VERSION 4: alle Spuren werden einmal neu
  *   geladen (neueste zuerst), der Zeitgeber rechnet danach auch die Skitage neu und richtet sich vom Sammler aus selbst ein.
  * Ab 0.26.0: Nach einer Pause der Uhr (Lücke ab 5 min) wird die Linie unterbrochen und die ersten Punkte mit unmöglichem Tempo (GPS sucht neu) fallen weg. Gilt für neu geladene Spuren.
@@ -630,7 +631,18 @@ function fitPunkte_(rohBytes) {
       const la = int32(pos + def.lat, def.little);
       const lo = int32(pos + def.lon, def.little);
       if (la !== 0x7fffffff && lo !== 0x7fffffff && (la !== 0 || lo !== 0)) {
-        punkte.push([la * faktor, lo * faktor, zeit === undefined ? null : zeit]);
+        // Höhe (m): bevorzugt enhanced_altitude (Feld 78, uint32), sonst altitude (Feld 2, uint16); beide (Wert / 5) - 500
+        let hoehe = null;
+        if (def.hoehe78 >= 0) {
+          const h = uint32(pos + def.hoehe78, def.little);
+          if (h !== 0xffffffff) hoehe = h / 5 - 500;
+        }
+        if (hoehe === null && def.hoehe2 >= 0) {
+          const h = def.little ? (b[pos + def.hoehe2] | (b[pos + def.hoehe2 + 1] << 8)) : ((b[pos + def.hoehe2] << 8) | b[pos + def.hoehe2 + 1]);
+          if (h !== 0xffff) hoehe = h / 5 - 500;
+        }
+        if (hoehe !== null && (hoehe < -500 || hoehe > 9000)) hoehe = null;
+        punkte.push([la * faktor, lo * faktor, zeit === undefined ? null : zeit, hoehe]);
       }
     }
     return pos + def.groesse;
@@ -656,11 +668,13 @@ function fitPunkte_(rohBytes) {
       const global = little ? b[pos + 2] + b[pos + 3] * 256 : b[pos + 2] * 256 + b[pos + 3];
       const anzahl = b[pos + 4];
       pos += 5;
-      const def = { global: global, little: little, groesse: 0, lat: -1, lon: -1, zeit: -1 };
+      const def = { global: global, little: little, groesse: 0, lat: -1, lon: -1, zeit: -1, hoehe2: -1, hoehe78: -1 };
       for (let i = 0; i < anzahl; i++) {
         if (b[pos] === 0 && b[pos + 1] === 4) def.lat = def.groesse;
         if (b[pos] === 1 && b[pos + 1] === 4) def.lon = def.groesse;
         if (b[pos] === 253 && b[pos + 1] === 4) def.zeit = def.groesse;
+        if (b[pos] === 2 && b[pos + 1] === 2) def.hoehe2 = def.groesse;
+        if (b[pos] === 78 && b[pos + 1] === 4) def.hoehe78 = def.groesse;
         def.groesse += b[pos + 1];
         pos += 3;
       }
