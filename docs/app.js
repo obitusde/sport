@@ -1,6 +1,7 @@
 /**
  * app.js – Sport-App
- * Version: 0.30.1 (2026-12-22)
+ * Version: 0.31.0 (2026-12-22)
+ * Ab 0.31.0: Wartungsknopf „Zeitspur Testtag“ (Wiedergabe des neuesten Skitags ausprobieren).
  * Ab 0.30.0: Karte: Satellit, Skitag mit Nummern, Richtungspfeilen und Pausen.
  * Ab 0.28.2: Wartungsknopf „Skitag 14.2. prüfen“.
  *
@@ -86,7 +87,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.30.1';
+const APP_VERSION = '0.31.0';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -1463,6 +1464,7 @@ const WARTUNG_KNOEPFE = [
   { art: 'schritte', text: 'Schritte prüfen' },
   { art: 'ski', text: 'Skilifte erkennen' },
   { art: 'skiTag', text: 'Skitag 14.2. prüfen' },
+  { art: 'zeitspurTest', text: 'Zeitspur Testtag' },
   { art: 'skiTest', text: 'Lifte testen' },
   { art: 'skiNeu', text: 'Ski nachrechnen' },
   { art: 'status', text: 'Status Sammler' }

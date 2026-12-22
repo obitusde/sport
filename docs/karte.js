@@ -1,6 +1,8 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.30.1 (2026-12-22)
+ * Version: 0.31.0 (2026-12-22)
+ * Ab 0.31.0: Skitag: Wiedergabe mit Zeitleiste, Tempo (2× bis 40×), Folgen der Karte; Lift 3× so schnell, lange Pausen übersprungen (Spalte zeitspur).
+ *   Nummern entfernt; Richtungspfeile in festem Abstand auf allen Spuren der Detailkarte (Ebene „Richtungspfeile“).
  * Ab 0.30.1: Fehler behoben: die Hilfsfunktion uhrzeit überschrieb die gleichnamige Funktion in app.js (Karte zeigte „d.getHours is not a function“); jetzt skiUhrzeit.
  * Ab 0.30.0: Grundkarte „Satellit“ (Esri weltweit, darüber swisstopo-Luftbild in der Schweiz); Skitage: nummerierte Lifte und Abfahrten mit
  *   Richtungspfeil und Marker für Pausen ab 20 min (Server: Spalte abschnitte), je als Ebene der Kartenauswahl, Größe nach Zoomstufe.
@@ -115,7 +117,8 @@ const karteZustand = {
   ebenen: [],         // [{ebene, breite}] Linien der Heatmap, Breite wird je Zoom angepasst
   punkte: null,       // Ebene mit einem Punkt je Spur (weit herausgezoomt)
   markierung: null,   // Ebene mit den gelb markierten Spuren
-  markierungPopup: null
+  markierungPopup: null,
+  wiedergabe: null     // laufende Wiedergabe der Detailkarte (stop)
 };
 
 let leafletVersprechen = null;
@@ -728,17 +731,6 @@ function skiAbschnitteLesen(text) {
 const SKI_FARBE_LIFT = '#e8590c';
 const SKI_FARBE_ABFAHRT = '#5f3dc4';
 
-/** Kreis mit Nummer; der Pfeil am Rand zeigt die Fahrtrichtung (Lift orange, Abfahrt lila). */
-function skiNummerMarker(a) {
-  const farbe = a[0] === 'l' ? SKI_FARBE_LIFT : SKI_FARBE_ABFAHRT;
-  const art = a[0] === 'l' ? 'Lift' : 'Abfahrt';
-  const html = `<div class="ski-nr" style="--f:${farbe}"><i class="ski-nr-pfeil" style="transform:rotate(${Number(a[4]) || 0}deg)"></i><b>${Number(a[1])}</b></div>`;
-  return L.marker([a[2], a[3]], {
-    icon: L.divIcon({ className: 'ski-nr-icon', html, iconSize: [52, 52], iconAnchor: [26, 26] }),
-    title: art + ' ' + a[1], keyboard: false
-  });
-}
-
 function skiUhrzeit(sek) {
   return new Date(sek * 1000).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
 }
@@ -753,18 +745,246 @@ function skiPauseMarker(a) {
   });
 }
 
-/** Ebenen für Nummern/Pfeile und Pausen; die Größe der Nummern folgt der Zoomstufe. */
+/** Ebene mit den Pausen-Schildern; bei kleiner Zoomstufe etwas kleiner. */
 function skiAbschnittEbenen(karte, abschnitte) {
-  const nummern = L.layerGroup(abschnitte.filter(a => a[0] !== 'p').map(skiNummerMarker));
   const pausen = L.layerGroup(abschnitte.filter(a => a[0] === 'p').map(skiPauseMarker));
   const groesse = () => {
     const z = karte.getZoom();
     const c = karte.getContainer().classList;
-    ['ski-z0', 'ski-z1', 'ski-z2', 'ski-z3'].forEach(k => c.remove(k));
-    c.add(z >= 14 ? 'ski-z0' : z >= 13 ? 'ski-z1' : z >= 12 ? 'ski-z2' : 'ski-z3');
+    ['ski-z0', 'ski-z2', 'ski-z3'].forEach(k => c.remove(k));
+    c.add(z >= 13 ? 'ski-z0' : z >= 12 ? 'ski-z2' : 'ski-z3');
   };
   karte.on('zoomend', groesse);
-  return { nummern, pausen, groesse };
+  return { pausen, groesse };
+}
+
+// ---------------------------------------------------------------------------
+// Richtungspfeile entlang der Spuren (Detailkarte, alle Sportarten)
+// ---------------------------------------------------------------------------
+
+const PFEIL_ABSTAND_PX = 150;
+const PFEIL_MAX = 700;
+
+function pfeilIcon(farbe, winkel) {
+  return L.divIcon({ className: 'spur-pfeil-icon', html: `<i style="--f:${farbe};transform:rotate(${Math.round(winkel)}deg)"></i>`, iconSize: [20, 20], iconAnchor: [10, 10] });
+}
+
+/**
+ * Ebene mit Pfeilen in festem Abstand auf dem Bildschirm (wird beim Zoomen neu berechnet).
+ * gruppen: [{teile: [[[lat, lon], …], …], farbe}]
+ */
+function richtungsPfeile(karte, gruppen) {
+  const ebene = L.layerGroup();
+  const zeichnen = () => {
+    ebene.clearLayers();
+    let n = 0;
+    gruppen.forEach(g => g.teile.forEach(teil => {
+      let rest = PFEIL_ABSTAND_PX / 2;
+      let vor = karte.latLngToLayerPoint(teil[0]);
+      for (let i = 1; i < teil.length; i++) {
+        const q = karte.latLngToLayerPoint(teil[i]);
+        const laenge = vor.distanceTo(q);
+        if (laenge === 0) continue;
+        let pos = 0;
+        while (rest <= laenge - pos && n < PFEIL_MAX) {
+          pos += rest;
+          rest = PFEIL_ABSTAND_PX;
+          const f = pos / laenge;
+          const p = L.point(vor.x + (q.x - vor.x) * f, vor.y + (q.y - vor.y) * f);
+          const winkel = Math.atan2(q.x - vor.x, -(q.y - vor.y)) * 180 / Math.PI;
+          ebene.addLayer(L.marker(karte.layerPointToLatLng(p), { icon: pfeilIcon(g.farbe, winkel), interactive: false, keyboard: false }));
+          n++;
+        }
+        rest -= laenge - pos;
+        vor = q;
+      }
+    }));
+  };
+  karte.on('zoomend', zeichnen);
+  return { ebene, zeichnen };
+}
+
+// ---------------------------------------------------------------------------
+// Wiedergabe eines Skitags (Spur mit Uhrzeit vom Server, Spalte zeitspur)
+// ---------------------------------------------------------------------------
+
+/** Zustände der Zeitspur: 0 Skifahren, 1 Lift, 2 kurze Pause, 3 Pause ab 20 min (wird übersprungen). */
+const WG_GEWICHT = { 0: 1, 1: 1 / 3, 2: 1 / 3, 3: 0 };
+const WG_TEMPOS = [2, 5, 10, 20, 40];
+
+/** Text „Startzeit|…“ → {t, la, lo, h, st} (je Punkt); null bei Fehler. */
+function zeitspurLesen(text) {
+  const k = String(text || '').indexOf('|');
+  if (k < 0) return null;
+  const s = text.slice(k + 1);
+  let i = 0;
+  const zahl = () => {
+    let r = 0;
+    let sh = 0;
+    let b;
+    do { b = s.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20 && i <= s.length);
+    return (r & 1) ? ~(r >> 1) : (r >> 1);
+  };
+  const z = { t: [], la: [], lo: [], h: [], st: [] };
+  let la = 0;
+  let lo = 0;
+  let h = 0;
+  let t = Number(text.slice(0, k));
+  while (i < s.length) {
+    la += zahl(); lo += zahl(); h += zahl(); t += zahl();
+    z.la.push(la / 1e5); z.lo.push(lo / 1e5); z.h.push(h); z.t.push(t); z.st.push(zahl());
+  }
+  return z.t.length >= 2 ? z : null;
+}
+
+/** Abstand in Metern (kleine Strecken) */
+function wgMeter(la1, lo1, la2, lo2) {
+  const dx = (lo2 - lo1) * 111320 * Math.cos((la1 + la2) / 2 * Math.PI / 180);
+  const dy = (la2 - la1) * 110540;
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * Bedienleiste (in der Karte) mit Abspielen, Zeitleiste, Tempo und Folgen; ein Punkt läuft über die Spur, die Karte
+ * folgt in der gewählten Zoomstufe. Lift und kurze Pausen laufen 3× so schnell wie das Skifahren, lange Pausen werden übersprungen.
+ * @return {{stop: function}}
+ */
+function wiedergabeEinbauen(karte, z) {
+  const n = z.t.length;
+  const U = [0];
+  for (let i = 0; i < n - 1; i++) U.push(U[i] + (z.t[i + 1] - z.t[i]) * (WG_GEWICHT[z.st[i]] === undefined ? 1 : WG_GEWICHT[z.st[i]]));
+  const umax = U[n - 1];
+  // Läufe gleicher Art (Skifahren / Lift) für die gezogene Spur
+  const laeufe = [];
+  for (let i = 0; i < n; i++) {
+    const art = z.st[i] === 0 ? 0 : z.st[i] === 1 ? 1 : -1;
+    if (art < 0) continue;
+    const l = laeufe[laeufe.length - 1];
+    if (l && l.art === art && l.bis === i - 1) { l.bis = i; } else laeufe.push({ art, von: i, bis: i });
+  }
+  const hatHoehe = z.h.some(x => x !== 0);
+  let u = 0;
+  let spielt = false;
+  let tempo = 10;
+  let folgen = true;
+  let letzt = 0;
+  let aktIndex = -1;
+  let notiz = null;
+  let stopp = false;
+
+  const skiLinie = L.polyline([], { color: SKI_FARBE_ABFAHRT, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
+  const liftLinie = L.polyline([], { color: SKI_FARBE_LIFT, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
+  const kopf = L.marker([z.la[0], z.lo[0]], {
+    icon: L.divIcon({ className: 'wg-kopf-icon', html: '<div class="wg-kopf"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+    zIndexOffset: 2000, interactive: false, keyboard: false
+  }).addTo(karte);
+
+  const leiste = L.control({ position: 'bottomleft' });
+  leiste.onAdd = () => {
+    const d = L.DomUtil.create('div', 'wg');
+    d.innerHTML = `<div class="wg-zeile"><button type="button" class="wg-play" aria-label="Abspielen">▶</button>
+      <input type="range" class="wg-regler" min="0" max="1000" step="1" value="0" aria-label="Zeitleiste"><span class="wg-zeit">--:--</span></div>
+      <div class="wg-zeile"><span class="wg-tempo">${WG_TEMPOS.map(t => `<button type="button" data-tempo="${t}">${t}×</button>`).join('')}</span>
+      <button type="button" class="wg-folgen" hidden>Folgen</button></div>
+      <div class="wg-info">Bereit</div>`;
+    L.DomEvent.disableClickPropagation(d);
+    L.DomEvent.disableScrollPropagation(d);
+    return d;
+  };
+  leiste.addTo(karte);
+  const el = leiste.getContainer();
+  const knopf = el.querySelector('.wg-play');
+  const regler = el.querySelector('.wg-regler');
+  const zeitAnzeige = el.querySelector('.wg-zeit');
+  const info = el.querySelector('.wg-info');
+  const folgenKnopf = el.querySelector('.wg-folgen');
+  const tempoKnoepfe = Array.from(el.querySelectorAll('[data-tempo]'));
+  const tempoZeigen = () => tempoKnoepfe.forEach(b => b.classList.toggle('aktiv', Number(b.dataset.tempo) === tempo));
+  tempoZeigen();
+
+  /** Größtes i mit U[i] <= wert (bei Sprüngen über Pausen landet man danach). */
+  const indexBei = wert => {
+    let lo = 0;
+    let hi = n - 1;
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1;
+      if (U[m] <= wert) lo = m; else hi = m - 1;
+    }
+    return lo;
+  };
+
+  const spurZeichnen = i => {
+    const ski = [];
+    const lift = [];
+    laeufe.forEach(l => {
+      if (l.von > i) return;
+      const teil = [];
+      for (let j = l.von; j <= Math.min(l.bis, i); j++) teil.push([z.la[j], z.lo[j]]);
+      if (teil.length >= 2) (l.art === 0 ? ski : lift).push(teil);
+    });
+    skiLinie.setLatLngs(ski);
+    liftLinie.setLatLngs(lift);
+  };
+
+  const anzeigen = (vonRegler) => {
+    const i = indexBei(u);
+    const j = Math.min(n - 1, i + 1);
+    const f = U[j] > U[i] ? (u - U[i]) / (U[j] - U[i]) : 0;
+    const la = z.la[i] + (z.la[j] - z.la[i]) * f;
+    const lo = z.lo[i] + (z.lo[j] - z.lo[i]) * f;
+    const zeit = z.t[i] + (z.t[j] - z.t[i]) * f;
+    kopf.setLatLng([la, lo]);
+    if (i !== aktIndex) {
+      if (!vonRegler && aktIndex >= 0 && i > aktIndex) {
+        let weg = 0;
+        for (let k = aktIndex; k < i; k++) if (z.st[k] === 3) weg += z.t[k + 1] - z.t[k];
+        if (weg > 0) notiz = { text: 'Pause von ' + Math.round(weg / 60) + ' min übersprungen', bis: Date.now() + 4000 };
+      }
+      aktIndex = i;
+      spurZeichnen(i);
+    }
+    if (folgen) karte.setView([la, lo], karte.getZoom(), { animate: false });
+    // Tempo aus den Nachbarpunkten (ca. 3 Messpunkte, glättet das Rauschen)
+    const a = Math.max(0, i - 1);
+    const b = Math.min(n - 1, i + 2);
+    const dt = z.t[b] - z.t[a];
+    const v = dt > 0 ? wgMeter(z.la[a], z.lo[a], z.la[b], z.lo[b]) / dt * 3.6 : 0;
+    const zustand = ['Skifahren', 'Lift', 'Pause', 'Pause'][z.st[i]] || '';
+    let text = skiUhrzeit(zeit) + ' · ' + zustand + (z.st[i] >= 2 ? '' : ' · ' + Math.round(v) + ' km/h') + (hatHoehe ? ' · ' + Math.round(z.h[i]) + ' m' : '');
+    if (notiz && Date.now() < notiz.bis) text = notiz.text + ' · ' + text;
+    info.textContent = text;
+    zeitAnzeige.textContent = skiUhrzeit(zeit);
+    if (!vonRegler) regler.value = umax > 0 ? Math.round(u / umax * 1000) : 0;
+  };
+
+  const schritt = ts => {
+    if (stopp || !spielt) return;
+    const dt = Math.min(0.2, (ts - letzt) / 1000);
+    letzt = ts;
+    u = Math.min(umax, u + dt * tempo);
+    anzeigen(false);
+    if (u >= umax) { spielt = false; knopf.textContent = '▶'; return; }
+    requestAnimationFrame(schritt);
+  };
+  const spielenSetzen = an => {
+    if (an && u >= umax) { u = 0; aktIndex = -1; }
+    spielt = an;
+    knopf.textContent = an ? '❚❚' : '▶';
+    if (an) { letzt = performance.now(); requestAnimationFrame(schritt); }
+  };
+
+  knopf.addEventListener('click', () => spielenSetzen(!spielt));
+  regler.addEventListener('input', () => {
+    u = Number(regler.value) / 1000 * umax;
+    folgen = true;
+    folgenKnopf.hidden = true;
+    anzeigen(true);
+  });
+  tempoKnoepfe.forEach(b => b.addEventListener('click', () => { tempo = Number(b.dataset.tempo); tempoZeigen(); }));
+  folgenKnopf.addEventListener('click', () => { folgen = true; folgenKnopf.hidden = true; anzeigen(true); });
+  karte.on('dragstart', () => { folgen = false; folgenKnopf.hidden = false; });
+  anzeigen(false);
+  return { stop: () => { stopp = true; spielt = false; } };
 }
 
 // ---------------------------------------------------------------------------
@@ -782,7 +1002,7 @@ async function feineSpurHolen(id) {
   let spur = karteZustand.feineSpuren.get(id);
   if (spur === undefined) {
     const d = await api('spur', { id: id });
-    spur = d.fein ? { fein: d.fein, entferntKm: d.entferntKm, lifte: d.lifte || '', abschnitte: d.abschnitte || '' } : null;
+    spur = d.fein ? { fein: d.fein, entferntKm: d.entferntKm, lifte: d.lifte || '', abschnitte: d.abschnitte || '', zeitspur: d.zeitspur || '' } : null;
     karteZustand.feineSpuren.set(id, spur);
   }
   return spur;
@@ -809,8 +1029,32 @@ async function detailKarteNachZeichnen(id) {
     karteZustand.detailKarte = karte;
     const abschnitte = a.sportart === 'ski' ? skiAbschnitteLesen(spur.abschnitte) : [];
     const skiEbenen = abschnitte.length ? skiAbschnittEbenen(karte, abschnitte) : null;
-    kartenEbenen(karte, { sportart: a.sportart || 'andere', schweiz: inDerSchweiz(L.latLngBounds([].concat(...teile))), deckkraft: 0.7,
-      extra: skiEbenen ? { 'Nummern & Pfeile': skiEbenen.nummern, 'Pausen (ab 20 min)': skiEbenen.pausen } : null });
+    const zeitspur = a.sportart === 'ski' ? zeitspurLesen(spur.zeitspur) : null;
+    // Pfeile: bei Ski mit Zeitspur nach Lift/Skifahren eingefärbt, sonst entlang der Spur (und der Lifte)
+    const lifteTeile = a.sportart === 'ski' && spur.lifte ? spurTeile(spur.lifte) : [];
+    let pfeilGruppen;
+    if (zeitspur) {
+      pfeilGruppen = [{ teile: [], farbe: SKI_FARBE_ABFAHRT }, { teile: [], farbe: SKI_FARBE_LIFT }];
+      let teil = [];
+      let art = -1;
+      zeitspur.t.forEach((x, i) => {
+        const neuArt = zeitspur.st[i] === 0 ? 0 : zeitspur.st[i] === 1 ? 1 : -1;
+        if (neuArt !== art) {
+          if (teil.length >= 2 && art >= 0) pfeilGruppen[art].teile.push(teil);
+          teil = [];
+          art = neuArt;
+        }
+        if (art >= 0) teil.push([zeitspur.la[i], zeitspur.lo[i]]);
+      });
+      if (teil.length >= 2 && art >= 0) pfeilGruppen[art].teile.push(teil);
+    } else {
+      pfeilGruppen = [{ teile, farbe: LINIEN_FARBE[a.sportart] || LINIEN_FARBE.wandern }];
+      if (lifteTeile.length) pfeilGruppen.push({ teile: lifteTeile, farbe: SKI_FARBE_LIFT });
+    }
+    const pfeile = richtungsPfeile(karte, pfeilGruppen);
+    const extra = { 'Richtungspfeile': pfeile.ebene };
+    if (skiEbenen) extra['Pausen (ab 20 min)'] = skiEbenen.pausen;
+    kartenEbenen(karte, { sportart: a.sportart || 'andere', schweiz: inDerSchweiz(L.latLngBounds([].concat(...teile))), deckkraft: 0.7, extra });
     vollbildKnopf('detail').addTo(karte);
     if (fotosZustand.fotos) fotoEbene(karte, aktivitaetFotos(a));
     L.polyline(teile, { color: '#fff', weight: 8, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
@@ -824,15 +1068,19 @@ async function detailKarteNachZeichnen(id) {
     L.circleMarker(start, { radius: 7, color: '#fff', weight: 2, fillColor: '#2f9e63', fillOpacity: 1 }).bindTooltip('Start').addTo(karte);
     L.circleMarker(letztes[letztes.length - 1], { radius: 7, color: '#fff', weight: 2, fillColor: '#c23b3b', fillOpacity: 1 }).bindTooltip('Ziel').addTo(karte);
     karte.fitBounds(linie.getBounds(), { padding: [20, 20] });
+    pfeile.ebene.addTo(karte);
+    pfeile.zeichnen();
     if (skiEbenen) {
-      skiEbenen.nummern.addTo(karte);
       skiEbenen.pausen.addTo(karte);
       skiEbenen.groesse();
     }
+    if (karteZustand.wiedergabe) { karteZustand.wiedergabe.stop(); karteZustand.wiedergabe = null; }
+    if (zeitspur) karteZustand.wiedergabe = wiedergabeEinbauen(karte, zeitspur);
     const hinweis = document.getElementById('detail-karte-hinweis');
     const zeilen = [];
     if (lifte.length) zeilen.push('Orange gestrichelt: Lifte (' + lifte.length + ' Fahrten).');
-    if (skiEbenen) zeilen.push('Nummer = Reihenfolge, Pfeil = Fahrtrichtung (orange Lift, lila Abfahrt).');
+    zeilen.push('Pfeile zeigen die Fahrtrichtung.');
+    if (zeitspur) zeilen.push('Wiedergabe: Lift 3× so schnell wie Skifahren, lange Pausen werden übersprungen.');
     if (spur.entferntKm >= 0.1) zeilen.push('Bereinigt: ' + km(spur.entferntKm) + ' mit unrealistischem Tempo oder GPS-Sprüngen ausgeblendet (z. B. Zug).');
     if (hinweis) hinweis.textContent = zeilen.join(' ');
   } catch (e) {

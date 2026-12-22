@@ -1,6 +1,7 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.30.0 (2026-12-22)
+ * Version: 0.31.0 (2026-12-22)
+ * Ab 0.31.0: Wartung „Zeitspur Testtag“; Aktion „spur“ liefert bei Ski „zeitspur“.
  * Ab 0.30.0: Aktion „spur“ liefert bei Ski zusätzlich „abschnitte“ (Nummern, Richtung, Pausen; Ski.gs Version 11).
  * Ab 0.28.1: Wartungsknopf „Skitag 14.2.2026 prüfen“ (Diagnose: Blatt Ski gegen frische Berechnung).
  *
@@ -73,7 +74,7 @@
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.30.0';
+const WEBAPP_VERSION = '0.31.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -86,6 +87,7 @@ const WARTUNG = {
   schritte: { text: 'Schritte der letzten Tage prüfen', fn: function () { diagnoseSchritte(); } },
   ski: { text: 'Skilifte erkennen (3 neueste Skitage)', fn: function () { diagnoseSki(3); } },
   skiTag: { text: 'Skitag 14.2.2026 prüfen (Blatt und frische Berechnung)', fn: function () { diagnoseSki(1, '2026-02-14'); } },
+  zeitspurTest: { text: 'Zeitspur Testtag (neuester Skitag)', fn: function () { skiZeitspurTest(); } },
   skiTest: { text: 'Lifte testen (viele Einstellungen, nur Zahlen)', fn: function () { skiTest(3, 240); } },
   skiNeu: { text: 'Ski nachrechnen (alle Skitage, bis 4 Minuten)', fn: function () { skiNachrechnen(240); } },
   status: { text: 'Status des Sammlers', fn: function () { statusZeigen(); } }

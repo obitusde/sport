@@ -1,6 +1,7 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.30.0 (2026-12-22)
+ * Version: 0.31.0 (2026-12-22)
+ * Ab 0.31.0: Spalte „zeitspur“ (Spur alle 5 s mit Zeit, Höhe, Zustand) für die Wiedergabe; Testlauf skiZeitspurTest nur für den neuesten Skitag (SKI_VERSION bleibt 11, die anderen Tage folgen mit Version 12).
  * Ab 0.30.0 (Version 11): Neue Spalte „abschnitte“: nummerierte Lifte/Abfahrten mit Richtung und Pausen ab 20 min (Karte zeigt Nummern, Pfeile, Pausen); Diagnose loggt Pausen.
  * Ab 0.29.5: diagnoseSki(anzahl, datum): einzelner Tag, zeigt zusätzlich die Zeile aus dem Blatt Ski (Version, Zeiten).
  * Ab 0.29.4 (Version 10): Seilbahnen (schnell und steil bergauf, bis 14 m/s bei Steigung ab 1 m/s) werden als Lift erkannt; vorher galt für Lifte höchstens 7,5 m/s.
@@ -87,10 +88,11 @@ const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist 
 const SKI_VERSION = 11;
 const SKI_PAUSE_LANG_S = 1200;   // Pause für die Karte: Halt von mindestens 20 Minuten (kurzes Gehen dazwischen bis 90 s zählt mit)
 const SKI_PAUSE_UNTERBRUCH_S = 90;
+const SKI_ZEITSPUR_TAKT_S = 5;   // Wiedergabe: ein Punkt alle 5 Sekunden
 const SKI_LIFT_TOLERANZ_M = 15;  // Vereinfachung des Lift-Wegs (Zellgrenze 50000 Zeichen)
 const BLATT_SKI = 'Ski';
 const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',
-  'ski_km', 'v_ski_kmh', 'v_max_kmh', 'version', 'lifte_pfad', 'lift_km', 'abschnitte'];
+  'ski_km', 'v_ski_kmh', 'v_max_kmh', 'version', 'lifte_pfad', 'lift_km', 'abschnitte', 'zeitspur'];
 
 /** Die Einstellungen der Erkennung als Objekt (Schlüssel = Name ohne SKI_); skiTest überschreibt einzelne. */
 const SKI_STANDARD = {
@@ -391,6 +393,97 @@ function skiLiftPfad_(r) {
   return text.length <= 45000 ? text : '';
 }
 
+/** Abschnitte mit zusammengefassten Pausen: aufeinanderfolgende Pausen, dazwischen höchstens ein kurzes Stück (kein Lift), werden eine. */
+function skiStuecke_(r) {
+  const stuecke = [];
+  r.abschnitte.forEach(function (x) {
+    const n = stuecke.length;
+    const l = stuecke[n - 1];
+    const l2 = stuecke[n - 2];
+    if (x.art === 'pause' && l && l.art === 'pause') { l.bis = x.bis; return; }
+    if (x.art === 'pause' && l && l2 && l2.art === 'pause' && l.art !== 'lift' && l.bis - l.von <= SKI_PAUSE_UNTERBRUCH_S) {
+      stuecke.pop();
+      l2.bis = x.bis;
+      return;
+    }
+    stuecke.push({ art: x.art, von: x.von, bis: x.bis, weg: x.weg });
+  });
+  return stuecke;
+}
+
+/** Zahl im Polyline-Format (5 Bit je Zeichen) */
+function skiZahl_(v) {
+  let x = v < 0 ? ~(v << 1) : (v << 1);
+  let t = '';
+  while (x >= 0x20) {
+    t += String.fromCharCode((0x20 | (x & 0x1f)) + 63);
+    x >>= 5;
+  }
+  return t + String.fromCharCode(x + 63);
+}
+
+/**
+ * Spur mit Uhrzeit für die Wiedergabe in der App: „Startzeit(Unix)|“ und je Punkt (alle SKI_ZEITSPUR_TAKT_S Sekunden)
+ * die Unterschiede zum Vorgänger: Breite und Länge (1e-5 Grad), Höhe (m), Sekunden, Zustand
+ * (0 Skifahren, 1 Lift, 2 kurze Pause, 3 Pause ab 20 min). Leer, wenn zu groß für eine Zelle.
+ */
+function skiZeitspurText_(r) {
+  const p = r.punkte;
+  if (!p.length) return '';
+  const stuecke = skiStuecke_(r);
+  const unix = function (t) { return t < 1.5e9 ? t + 631065600 : t; };
+  let k = 0;
+  const zustand = function (zeit) {
+    while (k < stuecke.length - 1 && zeit > stuecke[k].bis) k++;
+    const x = stuecke[k];
+    if (!x || x.art === 'ski') return 0;
+    if (x.art === 'lift') return 1;
+    return x.bis - x.von >= SKI_PAUSE_LANG_S ? 3 : 2;
+  };
+  let text = String(Math.round(unix(p[0][2]))) + '|';
+  let la0 = 0;
+  let lo0 = 0;
+  let h0 = 0;
+  let t0 = p[0][2];
+  let letzte = -1e12;
+  for (let i = 0; i < p.length; i++) {
+    if (i !== p.length - 1 && p[i][2] - letzte < SKI_ZEITSPUR_TAKT_S) continue;
+    const la = Math.round(p[i][0] * 1e5);
+    const lo = Math.round(p[i][1] * 1e5);
+    const h = typeof p[i][3] === 'number' ? Math.round(p[i][3]) : h0;
+    text += skiZahl_(la - la0) + skiZahl_(lo - lo0) + skiZahl_(h - h0) + skiZahl_(Math.round(p[i][2] - t0)) + skiZahl_(zustand(p[i][2]));
+    la0 = la;
+    lo0 = lo;
+    h0 = h;
+    t0 = p[i][2];
+    letzte = p[i][2];
+  }
+  return text.length <= 45000 ? text : '';
+}
+
+/**
+ * Testlauf (Wartung „Zeitspur Testtag“): schreibt die Zeitspur NUR für den neuesten Skitag ins Blatt „Ski“ (Spalte zeitspur),
+ * damit die Wiedergabe in der App ausprobiert werden kann, bevor alle Skitage neu gerechnet werden. Loggt nur Zahlen.
+ */
+function skiZeitspurTest() {
+  const k = aktivitaetenKompakt_();
+  const i = {};
+  k.spalten.forEach(function (name, n) { i[name] = n; });
+  const z = k.zeilen.filter(function (x) { return x[i.sportart] === 'ski' && x[i.gps] === true; })
+    .sort(function (x, y) { return String(y[i.start]) < String(x[i.start]) ? -1 : 1; })[0];
+  if (!z) { log_('Zeitspur-Test: kein Skitag mit GPS gefunden.'); return; }
+  const t0 = Date.now();
+  const r = skiAnalysieren_(skiPunkte_(z[i.id]));
+  if (!r) { log_('Zeitspur-Test: zu wenige Punkte'); return; }
+  const text = skiZeitspurText_(r);
+  const blatt = skiBlatt_();
+  const treffer = blatt.getRange(2, 1, Math.max(1, blatt.getLastRow() - 1), 1).createTextFinder(String(z[i.id])).matchEntireCell(true).findNext();
+  if (!treffer) { log_('Zeitspur-Test: Skitag steht nicht im Blatt Ski (erst „Ski nachrechnen“)'); return; }
+  blatt.getRange(treffer.getRow(), SKI_SPALTEN.indexOf('zeitspur') + 1).setValue(text);
+  log_('Zeitspur-Test: Tag ' + String(z[i.start]).substring(0, 10) + ', ' + r.punkte.length + ' Punkte, Zeitspur ' + text.length + ' Zeichen' +
+    (text ? '' : ' (zu groß, nicht gespeichert)') + ', ' + Math.round((Date.now() - t0) / 100) / 10 + ' s');
+}
+
 /**
  * Nummerierte Lifte und Abfahrten (Reihenfolge, Richtung) und Pausen ab 20 Minuten für die Karte als JSON-Text:
  * [[art, nummer, breite, länge, richtung in Grad (0 = Nord, im Uhrzeigersinn), von, bis (Unix-Sekunden)], …];
@@ -410,20 +503,7 @@ function skiAbschnitteListe_(r) {
   };
   const aus = [];
   let nr = 0;
-  // Pausen: aufeinanderfolgende Pausen, dazwischen höchstens ein kurzes Stück (kein Lift), werden eine
-  const stuecke = [];
-  r.abschnitte.forEach(function (x) {
-    const n = stuecke.length;
-    const l = stuecke[n - 1];
-    const l2 = stuecke[n - 2];
-    if (x.art === 'pause' && l && l.art === 'pause') { l.bis = x.bis; return; }
-    if (x.art === 'pause' && l && l2 && l2.art === 'pause' && l.art !== 'lift' && l.bis - l.von <= SKI_PAUSE_UNTERBRUCH_S) {
-      stuecke.pop();
-      l2.bis = x.bis;
-      return;
-    }
-    stuecke.push({ art: x.art, von: x.von, bis: x.bis, weg: x.weg });
-  });
+  const stuecke = skiStuecke_(r);
   stuecke.forEach(function (x) {
     const dauer = x.bis - x.von;
     let art = null;
@@ -558,14 +638,14 @@ function skiNachrechnen(sekunden, maxAnzahl) {
     const r = skiAnalysieren_(punkte);
     const tag = String(z[i.start]).substring(0, 10);
     if (!r) {
-      const leer = [String(z[i.id]), tag, 'keine', '', '', '', '', '', '', '', '', SKI_VERSION, '', '', ''];
+      const leer = [String(z[i.id]), tag, 'keine', '', '', '', '', '', '', '', '', SKI_VERSION, '', '', '', ''];
       if (zeilen[leer[0]]) { blatt.getRange(zeilen[leer[0]], 1, 1, SKI_SPALTEN.length).setValues([leer]); ersetzt++; } else neu.push(leer);
       continue;
     }
     const s = skiZusammenfassung_(r);
     const m1 = function (sek) { return Math.round(sek / 6) / 10; };
     const zeile = [String(z[i.id]), tag, 'ok', m1(s.skiS), m1(s.liftS), m1(s.pauseS), s.abfahrten.length, s.lifte.length,
-      Math.round(s.skiM / 100) / 10, Math.round(s.skiKmh * 10) / 10, Math.round(s.vmaxKmh * 10) / 10, SKI_VERSION, skiLiftPfad_(r), Math.round(s.liftM / 100) / 10, skiAbschnitteText_(r)];
+      Math.round(s.skiM / 100) / 10, Math.round(s.skiKmh * 10) / 10, Math.round(s.vmaxKmh * 10) / 10, SKI_VERSION, skiLiftPfad_(r), Math.round(s.liftM / 100) / 10, skiAbschnitteText_(r), skiZeitspurText_(r)];
     if (zeilen[zeile[0]]) { blatt.getRange(zeilen[zeile[0]], 1, 1, SKI_SPALTEN.length).setValues([zeile]); ersetzt++; } else neu.push(zeile);
   }
   if (neu.length) {
@@ -657,12 +737,12 @@ function diagnoseSki(anzahl, datum) {
 function skiSpurZusatz_(id) {
   if (!/^\d+$/.test(String(id || ''))) throw new Error('ungültige id');
   const b = tabelle_().getSheetByName(BLATT_SKI);
-  if (!b || b.getLastRow() < 2) return { lifte: '', abschnitte: '' };
+  if (!b || b.getLastRow() < 2) return { lifte: '', abschnitte: '', zeitspur: '' };
   const treffer = b.getRange(2, 1, b.getLastRow() - 1, 1).createTextFinder(String(id)).matchEntireCell(true).findNext();
-  if (!treffer) return { lifte: '', abschnitte: '' };
+  if (!treffer) return { lifte: '', abschnitte: '', zeitspur: '' };
   const z = b.getRange(treffer.getRow(), 1, 1, SKI_SPALTEN.length).getValues()[0];
   const ok = Number(z[11]) >= 2;
-  return { lifte: ok ? String(z[12] || '') : '', abschnitte: Number(z[11]) >= 11 ? String(z[14] || '') : '' };
+  return { lifte: ok ? String(z[12] || '') : '', abschnitte: Number(z[11]) >= 11 ? String(z[14] || '') : '', zeitspur: String(z[15] || '') };
 }
 
 function skiLiftePfad_(id) {
