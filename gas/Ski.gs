@@ -1,6 +1,7 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.29.4 (2026-12-22)
+ * Version: 0.29.5 (2026-12-22)
+ * Ab 0.29.5: diagnoseSki(anzahl, datum): einzelner Tag, zeigt zusätzlich die Zeile aus dem Blatt Ski (Version, Zeiten).
  * Ab 0.29.4 (Version 10): Seilbahnen (schnell und steil bergauf, bis 14 m/s bei Steigung ab 1 m/s) werden als Lift erkannt; vorher galt für Lifte höchstens 7,5 m/s.
  * Ab 0.29.3 (Version 9): Ein Lift mit Gefälle (Höhe vorhanden) bleibt nur Lift (Gondel talwärts), wenn er sehr gleichmässig (CV ≤ 0.22) und gerade (≥ 0.98) ist; sonst Abfahrt (Ziehweg neben dem Lift).
  * Ab 0.29.2 (Version 8): Kurze Aufstiege (Tellerlift) zählen schon ab 25 s (vorher 60 s), wenn das Tempo nicht über 6,5 m/s steigt (sonst Schwung über eine Kuppe).
@@ -497,15 +498,21 @@ function skiNachrechnen(sekunden, maxAnzahl) {
 }
 
 /** Diagnose: neueste Skitage analysieren und Zahlen loggen (keine Orte, nichts gespeichert). */
-function diagnoseSki(anzahl) {
+function diagnoseSki(anzahl, datum) {
   anzahl = anzahl || 3;
-  log_('===== Diagnose Skilifte (neueste ' + anzahl + ' Skitage) =====');
+  log_('===== Diagnose Skilifte (' + (datum ? 'Tag ' + datum : 'neueste ' + anzahl + ' Skitage') + ') =====');
   const k = aktivitaetenKompakt_();
   const i = {};
   k.spalten.forEach(function (name, n) { i[name] = n; });
   const ski = k.zeilen.filter(function (z) { return z[i.sportart] === 'ski' && z[i.gps] === true; })
+    .filter(function (z) { return !datum || String(z[i.start]).substring(0, 10) === datum; })
     .sort(function (x, y) { return String(y[i.start]) < String(x[i.start]) ? -1 : 1; })
     .slice(0, anzahl);
+  if (datum && ski.length) {
+    // Was steht im Blatt „Ski“ für diesen Tag (Version, Zeiten)? Zum Vergleich mit der frischen Berechnung unten
+    const alt = skiLesen_()[String(ski[0][i.id])];
+    log_('   Blatt Ski: ' + (alt ? 'Version ' + alt.version + ', Status ' + alt.status + ', Ski ' + alt.ski + ' min, Lift ' + alt.lift + ' min, Lifte ' + alt.lifte + ' (aktuell ist Version ' + SKI_VERSION + ')' : 'kein Eintrag'));
+  }
   if (!ski.length) {
     log_('Keine Ski-Aktivität mit GPS gefunden.');
     return;

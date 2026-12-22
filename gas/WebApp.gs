@@ -1,6 +1,7 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.28.0 (2026-12-18)
+ * Version: 0.28.1 (2026-12-22)
+ * Ab 0.28.1: Wartungsknopf „Skitag 14.2.2026 prüfen“ (Diagnose: Blatt Ski gegen frische Berechnung).
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
  *
@@ -71,7 +72,7 @@
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.28.0';
+const WEBAPP_VERSION = '0.28.1';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -83,6 +84,7 @@ const WARTUNG = {
   abgleich: { text: 'Abgleich-Diagnose (30 Tage)', fn: function () { diagnoseAbgleich(); } },
   schritte: { text: 'Schritte der letzten Tage prüfen', fn: function () { diagnoseSchritte(); } },
   ski: { text: 'Skilifte erkennen (3 neueste Skitage)', fn: function () { diagnoseSki(3); } },
+  skiTag: { text: 'Skitag 14.2.2026 prüfen (Blatt und frische Berechnung)', fn: function () { diagnoseSki(1, '2026-02-14'); } },
   skiTest: { text: 'Lifte testen (viele Einstellungen, nur Zahlen)', fn: function () { skiTest(3, 240); } },
   skiNeu: { text: 'Ski nachrechnen (alle Skitage, bis 4 Minuten)', fn: function () { skiNachrechnen(240); } },
   status: { text: 'Status des Sammlers', fn: function () { statusZeigen(); } }
