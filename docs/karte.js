@@ -1,6 +1,7 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.31.0 (2026-12-22)
+ * Version: 0.31.1 (2026-12-22)
+ * Ab 0.31.1: Tempo nur 40× und 80× (Voreinstellung 40×), kleinere Knöpfe, Uhrzeit und km/h groß, Knopf „Folgen“ immer sichtbar (an/aus), Spur/Lifte/Pfeile beim Abspielen ausgeblendet.
  * Ab 0.31.0: Skitag: Wiedergabe mit Zeitleiste, Tempo (2× bis 40×), Folgen der Karte; Lift 3× so schnell, lange Pausen übersprungen (Spalte zeitspur).
  *   Nummern entfernt; Richtungspfeile in festem Abstand auf allen Spuren der Detailkarte (Ebene „Richtungspfeile“).
  * Ab 0.30.1: Fehler behoben: die Hilfsfunktion uhrzeit überschrieb die gleichnamige Funktion in app.js (Karte zeigte „d.getHours is not a function“); jetzt skiUhrzeit.
@@ -810,7 +811,7 @@ function richtungsPfeile(karte, gruppen) {
 
 /** Zustände der Zeitspur: 0 Skifahren, 1 Lift, 2 kurze Pause, 3 Pause ab 20 min (wird übersprungen). */
 const WG_GEWICHT = { 0: 1, 1: 1 / 3, 2: 1 / 3, 3: 0 };
-const WG_TEMPOS = [2, 5, 10, 20, 40];
+const WG_TEMPOS = [40, 80];
 
 /** Text „Startzeit|…“ → {t, la, lo, h, st} (je Punkt); null bei Fehler. */
 function zeitspurLesen(text) {
@@ -847,9 +848,10 @@ function wgMeter(la1, lo1, la2, lo2) {
 /**
  * Bedienleiste (in der Karte) mit Abspielen, Zeitleiste, Tempo und Folgen; ein Punkt läuft über die Spur, die Karte
  * folgt in der gewählten Zoomstufe. Lift und kurze Pausen laufen 3× so schnell wie das Skifahren, lange Pausen werden übersprungen.
+ * statisch: Ebenen (Spur, Lifte, Pfeile), die beim Abspielen ausgeblendet werden; nur die gezogene Spur bleibt.
  * @return {{stop: function}}
  */
-function wiedergabeEinbauen(karte, z) {
+function wiedergabeEinbauen(karte, z, statisch) {
   const n = z.t.length;
   const U = [0];
   for (let i = 0; i < n - 1; i++) U.push(U[i] + (z.t[i + 1] - z.t[i]) * (WG_GEWICHT[z.st[i]] === undefined ? 1 : WG_GEWICHT[z.st[i]]));
@@ -865,7 +867,7 @@ function wiedergabeEinbauen(karte, z) {
   const hatHoehe = z.h.some(x => x !== 0);
   let u = 0;
   let spielt = false;
-  let tempo = 10;
+  let tempo = 40;
   let folgen = true;
   let letzt = 0;
   let aktIndex = -1;
@@ -883,9 +885,10 @@ function wiedergabeEinbauen(karte, z) {
   leiste.onAdd = () => {
     const d = L.DomUtil.create('div', 'wg');
     d.innerHTML = `<div class="wg-zeile"><button type="button" class="wg-play" aria-label="Abspielen">▶</button>
-      <input type="range" class="wg-regler" min="0" max="1000" step="1" value="0" aria-label="Zeitleiste"><span class="wg-zeit">--:--</span></div>
-      <div class="wg-zeile"><span class="wg-tempo">${WG_TEMPOS.map(t => `<button type="button" data-tempo="${t}">${t}×</button>`).join('')}</span>
-      <button type="button" class="wg-folgen" hidden>Folgen</button></div>
+      <input type="range" class="wg-regler" min="0" max="1000" step="1" value="0" aria-label="Zeitleiste"></div>
+      <div class="wg-zeile"><span class="wg-gross wg-zeit">--:--</span><span class="wg-gross wg-kmh">0 km/h</span>
+      <span class="wg-tempo">${WG_TEMPOS.map(t => `<button type="button" data-tempo="${t}">${t}×</button>`).join('')}</span>
+      <button type="button" class="wg-folgen aktiv">Folgen</button></div>
       <div class="wg-info">Bereit</div>`;
     L.DomEvent.disableClickPropagation(d);
     L.DomEvent.disableScrollPropagation(d);
@@ -896,9 +899,11 @@ function wiedergabeEinbauen(karte, z) {
   const knopf = el.querySelector('.wg-play');
   const regler = el.querySelector('.wg-regler');
   const zeitAnzeige = el.querySelector('.wg-zeit');
+  const kmhAnzeige = el.querySelector('.wg-kmh');
   const info = el.querySelector('.wg-info');
   const folgenKnopf = el.querySelector('.wg-folgen');
   const tempoKnoepfe = Array.from(el.querySelectorAll('[data-tempo]'));
+  const folgenSetzen = an => { folgen = an; folgenKnopf.classList.toggle('aktiv', an); };
   const tempoZeigen = () => tempoKnoepfe.forEach(b => b.classList.toggle('aktiv', Number(b.dataset.tempo) === tempo));
   tempoZeigen();
 
@@ -950,10 +955,11 @@ function wiedergabeEinbauen(karte, z) {
     const dt = z.t[b] - z.t[a];
     const v = dt > 0 ? wgMeter(z.la[a], z.lo[a], z.la[b], z.lo[b]) / dt * 3.6 : 0;
     const zustand = ['Skifahren', 'Lift', 'Pause', 'Pause'][z.st[i]] || '';
-    let text = skiUhrzeit(zeit) + ' · ' + zustand + (z.st[i] >= 2 ? '' : ' · ' + Math.round(v) + ' km/h') + (hatHoehe ? ' · ' + Math.round(z.h[i]) + ' m' : '');
+    let text = zustand + (hatHoehe ? ' · ' + Math.round(z.h[i]) + ' m' : '');
     if (notiz && Date.now() < notiz.bis) text = notiz.text + ' · ' + text;
     info.textContent = text;
     zeitAnzeige.textContent = skiUhrzeit(zeit);
+    kmhAnzeige.textContent = (z.st[i] >= 2 ? 0 : Math.round(v)) + ' km/h';
     if (!vonRegler) regler.value = umax > 0 ? Math.round(u / umax * 1000) : 0;
   };
 
@@ -963,11 +969,25 @@ function wiedergabeEinbauen(karte, z) {
     letzt = ts;
     u = Math.min(umax, u + dt * tempo);
     anzeigen(false);
-    if (u >= umax) { spielt = false; knopf.textContent = '▶'; return; }
+    if (u >= umax) { statischZeigen(true); spielt = false; knopf.textContent = '▶'; return; }
     requestAnimationFrame(schritt);
+  };
+  // Beim Abspielen nur die gezogene Spur zeigen: Spur, Lifte und Pfeile ausblenden, beim Anhalten wieder einblenden
+  let ausgeblendet = [];
+  const statischZeigen = an => {
+    if (!an) {
+      ausgeblendet = (statisch || []).filter(e => karte.hasLayer(e));
+      ausgeblendet.forEach(e => karte.removeLayer(e));
+    } else {
+      ausgeblendet.forEach(e => e.addTo(karte));
+      ausgeblendet = [];
+      skiLinie.bringToFront();
+      liftLinie.bringToFront();
+    }
   };
   const spielenSetzen = an => {
     if (an && u >= umax) { u = 0; aktIndex = -1; }
+    if (an !== spielt) statischZeigen(!an);
     spielt = an;
     knopf.textContent = an ? '❚❚' : '▶';
     if (an) { letzt = performance.now(); requestAnimationFrame(schritt); }
@@ -976,13 +996,12 @@ function wiedergabeEinbauen(karte, z) {
   knopf.addEventListener('click', () => spielenSetzen(!spielt));
   regler.addEventListener('input', () => {
     u = Number(regler.value) / 1000 * umax;
-    folgen = true;
-    folgenKnopf.hidden = true;
+    folgenSetzen(true);
     anzeigen(true);
   });
   tempoKnoepfe.forEach(b => b.addEventListener('click', () => { tempo = Number(b.dataset.tempo); tempoZeigen(); }));
-  folgenKnopf.addEventListener('click', () => { folgen = true; folgenKnopf.hidden = true; anzeigen(true); });
-  karte.on('dragstart', () => { folgen = false; folgenKnopf.hidden = false; });
+  folgenKnopf.addEventListener('click', () => { folgenSetzen(!folgen); if (folgen) anzeigen(true); });
+  karte.on('dragstart', () => folgenSetzen(false));
   anzeigen(false);
   return { stop: () => { stopp = true; spielt = false; } };
 }
@@ -1057,12 +1076,12 @@ async function detailKarteNachZeichnen(id) {
     kartenEbenen(karte, { sportart: a.sportart || 'andere', schweiz: inDerSchweiz(L.latLngBounds([].concat(...teile))), deckkraft: 0.7, extra });
     vollbildKnopf('detail').addTo(karte);
     if (fotosZustand.fotos) fotoEbene(karte, aktivitaetFotos(a));
-    L.polyline(teile, { color: '#fff', weight: 8, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
+    const spurRand = L.polyline(teile, { color: '#fff', weight: 8, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
     const linie = L.polyline(teile, { color: LINIEN_FARBE[a.sportart] || LINIEN_FARBE.wandern, weight: 4.5, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
     // Lifte (Ski): andere Farbe, gestrichelt, damit man sie von den Abfahrten unterscheidet
     const lifte = a.sportart === 'ski' && spur.lifte ? spurTeile(spur.lifte) : [];
-    if (lifte.length) L.polyline(lifte, { color: '#fff', weight: 7, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
-    if (lifte.length) L.polyline(lifte, { color: '#e8590c', weight: 4, opacity: 1, dashArray: '2 7', lineCap: 'round', lineJoin: 'round' }).addTo(karte);
+    const liftRand = lifte.length ? L.polyline(lifte, { color: '#fff', weight: 7, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(karte) : null;
+    const liftLinie = lifte.length ? L.polyline(lifte, { color: '#e8590c', weight: 4, opacity: 1, dashArray: '2 7', lineCap: 'round', lineJoin: 'round' }).addTo(karte) : null;
     const start = teile[0][0];
     const letztes = teile[teile.length - 1];
     L.circleMarker(start, { radius: 7, color: '#fff', weight: 2, fillColor: '#2f9e63', fillOpacity: 1 }).bindTooltip('Start').addTo(karte);
@@ -1075,7 +1094,7 @@ async function detailKarteNachZeichnen(id) {
       skiEbenen.groesse();
     }
     if (karteZustand.wiedergabe) { karteZustand.wiedergabe.stop(); karteZustand.wiedergabe = null; }
-    if (zeitspur) karteZustand.wiedergabe = wiedergabeEinbauen(karte, zeitspur);
+    if (zeitspur) karteZustand.wiedergabe = wiedergabeEinbauen(karte, zeitspur, [spurRand, linie, liftRand, liftLinie, pfeile.ebene].filter(Boolean));
     const hinweis = document.getElementById('detail-karte-hinweis');
     const zeilen = [];
     if (lifte.length) zeilen.push('Orange gestrichelt: Lifte (' + lifte.length + ' Fahrten).');
