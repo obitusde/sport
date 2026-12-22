@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.29.2 (2026-12-20) – v0.29 Lifterkennung mit Höhe
+Version: 0.29.3 (2026-12-22) – v0.29 Lifterkennung mit Höhe
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.29.3 | 2026-12-22 | `gas/Ski.gs` 0.29.3 (Version 9): Christof meldete ein Stück Abfahrt als Lift (Ziehweg neben einem Lift, 20.12., ca. 3 min, 10 km/h, 180 m bergab). Ein Lift mit Gefälle bleibt jetzt nur Lift, wenn CV ≤ 0.22 und Geradlinigkeit ≥ 0.98 (die talwärts fahrende Gondel am 12.12. erfüllt das). Prüfstand: 12.12. unverändert, 20.12. Lift abwärts 2,6 → 0,5 min, Skizeit 143,6 min. Neuberechnung über den Zeitgeber |
 | 0.29.2 | 2026-12-20 | `gas/Ski.gs` 0.29.2 (Version 8): Tellerlift (kurzer Aufstieg mit Anfahren, ca. 40 s) wurde übersehen, weil Aufstiege erst ab 60 s zählten. Jetzt ab 25 s, aber nur bei Höchsttempo ≤ 6,5 m/s (ein 44-s-Stück bei 35 km/h über eine Kuppe am 12.12. bleibt Abfahrt). Prüfstand: 12.12. unverändert (19 Abfahrten, Skizeit 90,8 min); 20.12. ein Lift mehr (25), übersehener Aufstieg 0,8 → 0,3 min. Neuberechnung über Zeitgeber / „Ski nachrechnen“ |
 | 0.29.0 | 2026-12-20 | v0.29 Lifte mit Höhe (zweiter Skitag 20.12. von Christof freigegeben, GPX nur im Scratchpad): `gas/Spuren.gs` 0.29.0 liest die Höhe aus der FIT-Datei (Felder 78 oder 2, Wert / 5 - 500; Test mit erfundener FIT-Datei, mit echten FIT-Dateien noch ungeprüft, Diagnose „Skilifte erkennen“ meldet „Höhe vorhanden bei n von m Punkten“; ohne Höhe gilt die alte Erkennung). `gas/Ski.gs` 0.29.0 (Version 7): bergauf im Lifttempo ist Lift (ab 60 s, auch bei ruckelndem Tempo), ein fast ebener, gleichmässiger Lift (Christof: es gibt einen) bleibt Lift, eine Regel „ohne Steigung = Skifahren“ wurde bewusst nicht eingebaut (sie änderte an beiden Testtagen nichts). Prüfstand (Scratchpad `harness/eval.js`): 12.12. Skizeit 90,8 min (Garmin 91,4), 19 Abfahrten (Garmin 19); 20.12. übersehener Aufstieg 5,7 → 0,8 min. Danach läuft die Neuberechnung über den Zeitgeber |
 | 0.28.1 | 2026-12-18 | Fehler: Radfahrten mit Garmin-Namen „… Gravel/Offroad-Radfahren“ bekamen den Namen „Start → Ziel“ nicht, weil der Standardnamen-Test (`FAHRT_STANDARDNAME` in `docs/routen.js`) nur bestimmte Endungen kannte. Jetzt gilt jeder Name, der auf Radfahren, Radfahrt, Mountainbiken, Biking, Cycling oder Gravel endet; eigene Namen bleiben |
