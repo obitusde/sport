@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.30.0 (2026-12-22) – v0.30 Skikarte: Satellit, Nummern, Pfeile, Pausen
+Version: 0.30.1 (2026-12-22) – v0.30 Skikarte: Satellit, Nummern, Pfeile, Pausen
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.30.1 | 2026-12-22 | `docs/karte.js` 0.30.1: Fehler in 0.30.0: meine Hilfsfunktion `uhrzeit` überschrieb die gleichnamige Funktion aus `app.js` (alle Skikarten zeigten „d.getHours is not a function“). Umbenannt in `skiUhrzeit`; alle neuen Funktionen der Skikarte heißen jetzt mit Präfix ski und kollidieren mit nichts. Gefunden durch Christof-Screenshot; mein Test lud nur die Karten-Funktionen ohne app.js und konnte das nicht zeigen |
 | 0.30.0 | 2026-12-22 | v0.30 Skikarte (nach Freigabe durch Christof): `docs/karte.js` 0.30.0: Grundkarte „Satellit“ in der Kartenauswahl (Esri weltweit, darüber swisstopo-Luftbild); bei Skitagen nummerierte Lifte und Abfahrten (Reihenfolge) mit Richtungspfeil (orange Lift, lila Abfahrt) und Pausen ab 20 min (Uhrzeit von–bis, Dauer, Ort als Marker; keine Adress-Abfrage), je als Ebene der Auswahl, Größe nach Zoomstufe. `gas/Ski.gs` 0.30.0 (Version 11): neue Spalte „abschnitte“ (JSON); Diagnose „Skilifte erkennen“ loggt die Pausen (Uhrzeit, Dauer). `gas/WebApp.gs` 0.30.0: Aktion spur liefert abschnitte. Lesbarkeit der Pfeile vorab mit Screenshots (Handygröße, Satellit und Landeskarte, drei Zoomstufen) geprüft. Prüfstand: Zählung der Nummern = Zählung der Lifte/Abfahrten an allen drei Skitagen; Pausen ab 20 min: 12.12. 62 und 73 min, 20.12. 43, 58, 39 min, 14.2. 43 und 44 min. Danach „Ski nachrechnen“ nötig |
 | 0.29.6 | 2026-12-22 | `docs/app.js` 0.28.2: der Knopf „Skitag 14.2. prüfen“ fehlte in der Liste der Wartungsknöpfe (die Liste steht in der App, nicht auf dem Server); jetzt vorhanden. Service-Worker-Cache sport-0.28.2 |
 | 0.29.5 | 2026-12-22 | Diagnose: Wartungsknopf „Skitag 14.2.2026 prüfen“ (`gas/Ski.gs` 0.29.5, `gas/WebApp.gs` 0.28.1). Grund: Die Karte vom 14.2. zeigt die Seilbahnen noch als Ski, obwohl die Höhe bei echten FIT-Dateien ankommt (Diagnose 20.12./12.12./21.3.: Höhe bei allen Punkten) und der Prüfstand sie als Lift erkennt. Der Knopf vergleicht den Eintrag im Blatt Ski mit einer frischen Berechnung. Nur Zahlen |

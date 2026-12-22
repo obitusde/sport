@@ -1,6 +1,7 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.30.0 (2026-12-22)
+ * Version: 0.30.1 (2026-12-22)
+ * Ab 0.30.1: Fehler behoben: die Hilfsfunktion uhrzeit überschrieb die gleichnamige Funktion in app.js (Karte zeigte „d.getHours is not a function“); jetzt skiUhrzeit.
  * Ab 0.30.0: Grundkarte „Satellit“ (Esri weltweit, darüber swisstopo-Luftbild in der Schweiz); Skitage: nummerierte Lifte und Abfahrten mit
  *   Richtungspfeil und Marker für Pausen ab 20 min (Server: Spalte abschnitte), je als Ebene der Kartenauswahl, Größe nach Zoomstufe.
  * Ab 0.21.0: Bei Skitagen zeichnet die Detailkarte die Lifte (Server: Ski.gs) in Orange, gestrichelt, über die Spur.
@@ -738,14 +739,14 @@ function skiNummerMarker(a) {
   });
 }
 
-function uhrzeit(sek) {
+function skiUhrzeit(sek) {
   return new Date(sek * 1000).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Marker einer Pause: Uhrzeit von–bis und Dauer; die Stelle liegt auf der Karte. */
 function skiPauseMarker(a) {
   const min = Math.round((a[6] - a[5]) / 60);
-  const html = `<div class="ski-pause">${uhrzeit(a[5])}–${uhrzeit(a[6])}<br>Pause ${min} min</div>`;
+  const html = `<div class="ski-pause">${skiUhrzeit(a[5])}–${skiUhrzeit(a[6])}<br>Pause ${min} min</div>`;
   return L.marker([a[2], a[3]], {
     icon: L.divIcon({ className: 'ski-pause-icon', html, iconSize: [96, 34], iconAnchor: [48, 17] }),
     zIndexOffset: -1000, keyboard: false
