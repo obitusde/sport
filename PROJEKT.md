@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.29.5 (2026-12-22) – v0.29 Lifterkennung mit Höhe
+Version: 0.29.6 (2026-12-22) – v0.29 Lifterkennung mit Höhe
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.29.6 | 2026-12-22 | `docs/app.js` 0.28.2: der Knopf „Skitag 14.2. prüfen“ fehlte in der Liste der Wartungsknöpfe (die Liste steht in der App, nicht auf dem Server); jetzt vorhanden. Service-Worker-Cache sport-0.28.2 |
 | 0.29.5 | 2026-12-22 | Diagnose: Wartungsknopf „Skitag 14.2.2026 prüfen“ (`gas/Ski.gs` 0.29.5, `gas/WebApp.gs` 0.28.1). Grund: Die Karte vom 14.2. zeigt die Seilbahnen noch als Ski, obwohl die Höhe bei echten FIT-Dateien ankommt (Diagnose 20.12./12.12./21.3.: Höhe bei allen Punkten) und der Prüfstand sie als Lift erkennt. Der Knopf vergleicht den Eintrag im Blatt Ski mit einer frischen Berechnung. Nur Zahlen |
 | 0.29.4 | 2026-12-22 | `gas/Ski.gs` 0.29.4 (Version 10): dritter Skitag 14.2.2026 (GPX von Christof freigegeben, nur Scratchpad): die Seilbahnen (Mont Fort: 648 m in 5,6 min, 25 km/h) wurden als Skifahren gewertet, weil Lifte nur bis 7,5 m/s galten. Jetzt bis 14 m/s, wenn die Steigung ≥ 1 m/s ist. Prüfstand: 12.12. und 20.12. unverändert; 14.2. Skizeit 160 → 151 min, Lifte 25 → 27, Abfahrten 29 → 27. Aufzeichnungslücken (Uhr pausiert, 42 und 44 min) erscheinen auf der Karte als Gerade, bis die Spuren mit SPUR_VERSION 4 neu geladen sind. Neuberechnung über „Ski nachrechnen“ |
 | 0.29.3 | 2026-12-22 | `gas/Ski.gs` 0.29.3 (Version 9): Christof meldete ein Stück Abfahrt als Lift (Ziehweg neben einem Lift, 20.12., ca. 3 min, 10 km/h, 180 m bergab). Ein Lift mit Gefälle bleibt jetzt nur Lift, wenn CV ≤ 0.22 und Geradlinigkeit ≥ 0.98 (die talwärts fahrende Gondel am 12.12. erfüllt das). Prüfstand: 12.12. unverändert, 20.12. Lift abwärts 2,6 → 0,5 min, Skizeit 143,6 min. Neuberechnung über den Zeitgeber |

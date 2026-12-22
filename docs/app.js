@@ -1,6 +1,7 @@
 /**
  * app.js – Sport-App
- * Version: 0.28.1 (2026-12-18)
+ * Version: 0.28.2 (2026-12-22)
+ * Ab 0.28.2: Wartungsknopf „Skitag 14.2. prüfen“.
  *
  * Ansichten: Woche, Einstellungen.
  * Die App holt die Aktivitäten als Liste von der Apps-Script-Web-App und rechnet
@@ -84,7 +85,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.28.1';
+const APP_VERSION = '0.28.2';
 
 const SPEICHER = {
   url: 'sport.url',
@@ -1460,6 +1461,7 @@ const WARTUNG_KNOEPFE = [
   { art: 'abgleich', text: 'Abgleich-Diagnose' },
   { art: 'schritte', text: 'Schritte prüfen' },
   { art: 'ski', text: 'Skilifte erkennen' },
+  { art: 'skiTag', text: 'Skitag 14.2. prüfen' },
   { art: 'skiTest', text: 'Lifte testen' },
   { art: 'skiNeu', text: 'Ski nachrechnen' },
   { art: 'status', text: 'Status Sammler' }
