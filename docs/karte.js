@@ -1,6 +1,8 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.22.0 (2026-12-18)
+ * Version: 0.30.0 (2026-12-22)
+ * Ab 0.30.0: Grundkarte „Satellit“ (Esri weltweit, darüber swisstopo-Luftbild in der Schweiz); Skitage: nummerierte Lifte und Abfahrten mit
+ *   Richtungspfeil und Marker für Pausen ab 20 min (Server: Spalte abschnitte), je als Ebene der Kartenauswahl, Größe nach Zoomstufe.
  * Ab 0.21.0: Bei Skitagen zeichnet die Detailkarte die Lifte (Server: Ski.gs) in Orange, gestrichelt, über die Spur.
  *
  * - Grundkarte: graue Landeskarte von swisstopo (WMTS, Web-Mercator), etwas blasser, damit
@@ -60,7 +62,9 @@ const KACHELN = {
   veloroutenWelt: 'https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png',
   osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   velo: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',
-  pisten: 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'
+  pisten: 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',
+  satEsri: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  satCH: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg'
 };
 /** Voreinstellung der Detail- und Tour-Karte je Sportart, in der Schweiz (ch) und sonst (welt). */
 const KARTE_JE_SPORTART = {
@@ -208,7 +212,12 @@ function kartenEbenen(karte, optionen) {
   }
   grundkarten.osm = kachelEbene(KACHELN.osm, { maxNativeZoom: 19, opacity: 0.75, attribution: '© OpenStreetMap-Mitwirkende' });
   grundkarten.velo = kachelEbene(KACHELN.velo, { maxNativeZoom: 19, opacity: 0.8, subdomains: 'abc', attribution: 'CyclOSM · © OpenStreetMap-Mitwirkende' });
-  const namen = { grau: 'Landeskarte grau', farbe: 'Landeskarte farbig', osm: 'OpenStreetMap', velo: 'Velokarte' };
+  // Satellit: Esri überall, darüber das schärfere swisstopo-Luftbild (außerhalb der Schweiz leer)
+  grundkarten.sat = L.layerGroup([
+    kachelEbene(KACHELN.satEsri, { maxNativeZoom: 19, attribution: 'Bild © Esri, Maxar, Earthstar Geographics' }),
+    kachelEbene(KACHELN.satCH, { attribution: 'Luftbild © swisstopo' })
+  ]);
+  const namen = { grau: 'Landeskarte grau', farbe: 'Landeskarte farbig', osm: 'OpenStreetMap', velo: 'Velokarte', sat: 'Satellit' };
   const welt = { maxNativeZoom: 17, opacity: 0.85, attribution: '© waymarkedtrails.org, OpenStreetMap-Mitwirkende' };
   const zusatz = {
     wanderwege: schweiz ? kachelEbene(KACHELN.wanderwege, { opacity: 0.9, attribution: 'Wanderwege © swisstopo' }) : kachelEbene(KACHELN.wanderwegeWelt, welt),
@@ -225,7 +234,7 @@ function kartenEbenen(karte, optionen) {
   const zusatzNamen = sportart ? { wanderwege: 'Wanderwege', velorouten: 'Velorouten', pisten: 'Pisten & Lifte' } : { wanderwege: 'Wanderwege (Schweiz)', velorouten: 'Velorouten (Schweiz)', pisten: 'Pisten & Lifte' };
   L.control.layers(
     Object.fromEntries(Object.keys(grundkarten).map(k => [namen[k], grundkarten[k]])),
-    Object.fromEntries(Object.keys(zusatz).map(k => [zusatzNamen[k], zusatz[k]]))
+    Object.assign(Object.fromEntries(Object.keys(zusatz).map(k => [zusatzNamen[k], zusatz[k]])), optionen.extra || {})
   ).addTo(karte);
   const merken = () => {
     if (!sportart) {
@@ -704,6 +713,60 @@ function karteAngetippt(karte, liste, e) {
 }
 
 // ---------------------------------------------------------------------------
+// Skitag: Nummern, Richtungspfeile und Pausen
+// ---------------------------------------------------------------------------
+
+/** Abschnitte [[art, nummer, breite, länge, richtung, von, bis], …] aus dem Server-Text; leer bei Fehler. */
+function skiAbschnitteLesen(text) {
+  try {
+    const liste = JSON.parse(text || '[]');
+    return Array.isArray(liste) ? liste.filter(a => Array.isArray(a) && a.length >= 7) : [];
+  } catch (e) { return []; }
+}
+
+const SKI_FARBE_LIFT = '#e8590c';
+const SKI_FARBE_ABFAHRT = '#5f3dc4';
+
+/** Kreis mit Nummer; der Pfeil am Rand zeigt die Fahrtrichtung (Lift orange, Abfahrt lila). */
+function skiNummerMarker(a) {
+  const farbe = a[0] === 'l' ? SKI_FARBE_LIFT : SKI_FARBE_ABFAHRT;
+  const art = a[0] === 'l' ? 'Lift' : 'Abfahrt';
+  const html = `<div class="ski-nr" style="--f:${farbe}"><i class="ski-nr-pfeil" style="transform:rotate(${Number(a[4]) || 0}deg)"></i><b>${Number(a[1])}</b></div>`;
+  return L.marker([a[2], a[3]], {
+    icon: L.divIcon({ className: 'ski-nr-icon', html, iconSize: [52, 52], iconAnchor: [26, 26] }),
+    title: art + ' ' + a[1], keyboard: false
+  });
+}
+
+function uhrzeit(sek) {
+  return new Date(sek * 1000).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Marker einer Pause: Uhrzeit von–bis und Dauer; die Stelle liegt auf der Karte. */
+function skiPauseMarker(a) {
+  const min = Math.round((a[6] - a[5]) / 60);
+  const html = `<div class="ski-pause">${uhrzeit(a[5])}–${uhrzeit(a[6])}<br>Pause ${min} min</div>`;
+  return L.marker([a[2], a[3]], {
+    icon: L.divIcon({ className: 'ski-pause-icon', html, iconSize: [96, 34], iconAnchor: [48, 17] }),
+    zIndexOffset: -1000, keyboard: false
+  });
+}
+
+/** Ebenen für Nummern/Pfeile und Pausen; die Größe der Nummern folgt der Zoomstufe. */
+function skiAbschnittEbenen(karte, abschnitte) {
+  const nummern = L.layerGroup(abschnitte.filter(a => a[0] !== 'p').map(skiNummerMarker));
+  const pausen = L.layerGroup(abschnitte.filter(a => a[0] === 'p').map(skiPauseMarker));
+  const groesse = () => {
+    const z = karte.getZoom();
+    const c = karte.getContainer().classList;
+    ['ski-z0', 'ski-z1', 'ski-z2', 'ski-z3'].forEach(k => c.remove(k));
+    c.add(z >= 14 ? 'ski-z0' : z >= 13 ? 'ski-z1' : z >= 12 ? 'ski-z2' : 'ski-z3');
+  };
+  karte.on('zoomend', groesse);
+  return { nummern, pausen, groesse };
+}
+
+// ---------------------------------------------------------------------------
 // Spur in der Detailansicht
 // ---------------------------------------------------------------------------
 
@@ -718,7 +781,7 @@ async function feineSpurHolen(id) {
   let spur = karteZustand.feineSpuren.get(id);
   if (spur === undefined) {
     const d = await api('spur', { id: id });
-    spur = d.fein ? { fein: d.fein, entferntKm: d.entferntKm, lifte: d.lifte || '' } : null;
+    spur = d.fein ? { fein: d.fein, entferntKm: d.entferntKm, lifte: d.lifte || '', abschnitte: d.abschnitte || '' } : null;
     karteZustand.feineSpuren.set(id, spur);
   }
   return spur;
@@ -743,7 +806,10 @@ async function detailKarteNachZeichnen(id) {
     if (!teile.length) return;
     const karte = L.map(flaeche, { scrollWheelZoom: false, maxZoom: 19 });
     karteZustand.detailKarte = karte;
-    kartenEbenen(karte, { sportart: a.sportart || 'andere', schweiz: inDerSchweiz(L.latLngBounds([].concat(...teile))), deckkraft: 0.7 });
+    const abschnitte = a.sportart === 'ski' ? skiAbschnitteLesen(spur.abschnitte) : [];
+    const skiEbenen = abschnitte.length ? skiAbschnittEbenen(karte, abschnitte) : null;
+    kartenEbenen(karte, { sportart: a.sportart || 'andere', schweiz: inDerSchweiz(L.latLngBounds([].concat(...teile))), deckkraft: 0.7,
+      extra: skiEbenen ? { 'Nummern & Pfeile': skiEbenen.nummern, 'Pausen (ab 20 min)': skiEbenen.pausen } : null });
     vollbildKnopf('detail').addTo(karte);
     if (fotosZustand.fotos) fotoEbene(karte, aktivitaetFotos(a));
     L.polyline(teile, { color: '#fff', weight: 8, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
@@ -757,9 +823,15 @@ async function detailKarteNachZeichnen(id) {
     L.circleMarker(start, { radius: 7, color: '#fff', weight: 2, fillColor: '#2f9e63', fillOpacity: 1 }).bindTooltip('Start').addTo(karte);
     L.circleMarker(letztes[letztes.length - 1], { radius: 7, color: '#fff', weight: 2, fillColor: '#c23b3b', fillOpacity: 1 }).bindTooltip('Ziel').addTo(karte);
     karte.fitBounds(linie.getBounds(), { padding: [20, 20] });
+    if (skiEbenen) {
+      skiEbenen.nummern.addTo(karte);
+      skiEbenen.pausen.addTo(karte);
+      skiEbenen.groesse();
+    }
     const hinweis = document.getElementById('detail-karte-hinweis');
     const zeilen = [];
     if (lifte.length) zeilen.push('Orange gestrichelt: Lifte (' + lifte.length + ' Fahrten).');
+    if (skiEbenen) zeilen.push('Nummer = Reihenfolge, Pfeil = Fahrtrichtung (orange Lift, lila Abfahrt).');
     if (spur.entferntKm >= 0.1) zeilen.push('Bereinigt: ' + km(spur.entferntKm) + ' mit unrealistischem Tempo oder GPS-Sprüngen ausgeblendet (z. B. Zug).');
     if (hinweis) hinweis.textContent = zeilen.join(' ');
   } catch (e) {

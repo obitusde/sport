@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.29.6 (2026-12-22) – v0.29 Lifterkennung mit Höhe
+Version: 0.30.0 (2026-12-22) – v0.30 Skikarte: Satellit, Nummern, Pfeile, Pausen
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.30.0 | 2026-12-22 | v0.30 Skikarte (nach Freigabe durch Christof): `docs/karte.js` 0.30.0: Grundkarte „Satellit“ in der Kartenauswahl (Esri weltweit, darüber swisstopo-Luftbild); bei Skitagen nummerierte Lifte und Abfahrten (Reihenfolge) mit Richtungspfeil (orange Lift, lila Abfahrt) und Pausen ab 20 min (Uhrzeit von–bis, Dauer, Ort als Marker; keine Adress-Abfrage), je als Ebene der Auswahl, Größe nach Zoomstufe. `gas/Ski.gs` 0.30.0 (Version 11): neue Spalte „abschnitte“ (JSON); Diagnose „Skilifte erkennen“ loggt die Pausen (Uhrzeit, Dauer). `gas/WebApp.gs` 0.30.0: Aktion spur liefert abschnitte. Lesbarkeit der Pfeile vorab mit Screenshots (Handygröße, Satellit und Landeskarte, drei Zoomstufen) geprüft. Prüfstand: Zählung der Nummern = Zählung der Lifte/Abfahrten an allen drei Skitagen; Pausen ab 20 min: 12.12. 62 und 73 min, 20.12. 43, 58, 39 min, 14.2. 43 und 44 min. Danach „Ski nachrechnen“ nötig |
 | 0.29.6 | 2026-12-22 | `docs/app.js` 0.28.2: der Knopf „Skitag 14.2. prüfen“ fehlte in der Liste der Wartungsknöpfe (die Liste steht in der App, nicht auf dem Server); jetzt vorhanden. Service-Worker-Cache sport-0.28.2 |
 | 0.29.5 | 2026-12-22 | Diagnose: Wartungsknopf „Skitag 14.2.2026 prüfen“ (`gas/Ski.gs` 0.29.5, `gas/WebApp.gs` 0.28.1). Grund: Die Karte vom 14.2. zeigt die Seilbahnen noch als Ski, obwohl die Höhe bei echten FIT-Dateien ankommt (Diagnose 20.12./12.12./21.3.: Höhe bei allen Punkten) und der Prüfstand sie als Lift erkennt. Der Knopf vergleicht den Eintrag im Blatt Ski mit einer frischen Berechnung. Nur Zahlen |
 | 0.29.4 | 2026-12-22 | `gas/Ski.gs` 0.29.4 (Version 10): dritter Skitag 14.2.2026 (GPX von Christof freigegeben, nur Scratchpad): die Seilbahnen (Mont Fort: 648 m in 5,6 min, 25 km/h) wurden als Skifahren gewertet, weil Lifte nur bis 7,5 m/s galten. Jetzt bis 14 m/s, wenn die Steigung ≥ 1 m/s ist. Prüfstand: 12.12. und 20.12. unverändert; 14.2. Skizeit 160 → 151 min, Lifte 25 → 27, Abfahrten 29 → 27. Aufzeichnungslücken (Uhr pausiert, 42 und 44 min) erscheinen auf der Karte als Gerade, bis die Spuren mit SPUR_VERSION 4 neu geladen sind. Neuberechnung über „Ski nachrechnen“ |

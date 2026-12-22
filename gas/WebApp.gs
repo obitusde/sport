@@ -1,6 +1,7 @@
 /**
  * WebApp.gs – Schnittstelle für die App (JSON)
- * Version: 0.28.1 (2026-12-22)
+ * Version: 0.30.0 (2026-12-22)
+ * Ab 0.30.0: Aktion „spur“ liefert bei Ski zusätzlich „abschnitte“ (Nummern, Richtung, Pausen; Ski.gs Version 11).
  * Ab 0.28.1: Wartungsknopf „Skitag 14.2.2026 prüfen“ (Diagnose: Blatt Ski gegen frische Berechnung).
  *
  * Aufruf: GET <webapp-url>?token=<WEBAPP_TOKEN>&aktion=<aktion>&...
@@ -72,7 +73,7 @@
  * Änderungen 0.17.0: „sammeln“ liefert zusätzlich geladen und neuesteStart; Meldung „bewegung" (Meldungen.gs).
  */
 
-const WEBAPP_VERSION = '0.28.1';
+const WEBAPP_VERSION = '0.30.0';
 
 /**
  * Wartung aus der App: nur diese Funktionen sind erlaubt. Alle loggen nur Zählungen.
@@ -251,7 +252,7 @@ function aktionAusfuehren_(p) {
     case 'spuren':
       return Object.assign(basis, spurenFuerKarte_());
     case 'spur':
-      return Object.assign(basis, { id: String(p.id) }, spurFein_(p.id), { lifte: skiLiftePfad_(p.id) });
+      return Object.assign(basis, { id: String(p.id) }, spurFein_(p.id), skiSpurZusatz_(p.id));
     case 'meldung':
       return Object.assign(basis, { meldung: meldung_(p) });
     case 'details':

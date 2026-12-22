@@ -9,7 +9,7 @@
  * Ab 0.9.0: Der Cache „sport-daten“ (Spuren für die Karte, von karte.js) bleibt bei
  * Updates erhalten; nur alte App-Caches werden gelöscht.
  */
-const CACHE = 'sport-0.28.2';
+const CACHE = 'sport-0.30.0';
 const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'form.js', 'hilfe.js', 'karte.js', 'historie.js', 'touren.js', 'routen.js', 'fotos.js', 'daten/orte.txt', 'manifest.json',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
