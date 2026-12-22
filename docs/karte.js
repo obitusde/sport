@@ -1,6 +1,7 @@
 /**
  * karte.js – Ansicht „Karte“ (Heatmap aller Spuren) und Spur in der Detailansicht
- * Version: 0.31.1 (2026-12-22)
+ * Version: 0.31.2 (2026-12-22)
+ * Ab 0.31.2: Tempo 40×, 80×, 120×; lange Pausen werden nicht übersprungen, sondern dauern höchstens 5 s (Uhrzeit läuft schnell, Dauer in der Anzeige).
  * Ab 0.31.1: Tempo nur 40× und 80× (Voreinstellung 40×), kleinere Knöpfe, Uhrzeit und km/h groß, Knopf „Folgen“ immer sichtbar (an/aus), Spur/Lifte/Pfeile beim Abspielen ausgeblendet.
  * Ab 0.31.0: Skitag: Wiedergabe mit Zeitleiste, Tempo (2× bis 40×), Folgen der Karte; Lift 3× so schnell, lange Pausen übersprungen (Spalte zeitspur).
  *   Nummern entfernt; Richtungspfeile in festem Abstand auf allen Spuren der Detailkarte (Ebene „Richtungspfeile“).
@@ -809,9 +810,11 @@ function richtungsPfeile(karte, gruppen) {
 // Wiedergabe eines Skitags (Spur mit Uhrzeit vom Server, Spalte zeitspur)
 // ---------------------------------------------------------------------------
 
-/** Zustände der Zeitspur: 0 Skifahren, 1 Lift, 2 kurze Pause, 3 Pause ab 20 min (wird übersprungen). */
-const WG_GEWICHT = { 0: 1, 1: 1 / 3, 2: 1 / 3, 3: 0 };
-const WG_TEMPOS = [40, 80];
+/** Zustände der Zeitspur: 0 Skifahren, 1 Lift, 2 kurze Pause, 3 Pause ab 20 min (läuft in der Wiedergabe nur wenige Sekunden). */
+const WG_GEWICHT = { 0: 1, 1: 1 / 3, 2: 1 / 3 };
+const WG_TEMPOS = [40, 80, 120];
+const WG_PAUSE_S = 5;      // eine lange Pause dauert in der Wiedergabe höchstens so viele Sekunden (egal wie lang sie war)
+const WG_PAUSE_U = 200;    // so viel Platz (in Wiedergabe-Einheiten) belegt sie auf der Zeitleiste
 
 /** Text „Startzeit|…“ → {t, la, lo, h, st} (je Punkt); null bei Fehler. */
 function zeitspurLesen(text) {
@@ -847,14 +850,28 @@ function wgMeter(la1, lo1, la2, lo2) {
 
 /**
  * Bedienleiste (in der Karte) mit Abspielen, Zeitleiste, Tempo und Folgen; ein Punkt läuft über die Spur, die Karte
- * folgt in der gewählten Zoomstufe. Lift und kurze Pausen laufen 3× so schnell wie das Skifahren, lange Pausen werden übersprungen.
+ * folgt in der gewählten Zoomstufe. Lift und kurze Pausen laufen 3× so schnell wie das Skifahren, lange Pausen dauern höchstens
+ * WG_PAUSE_S Sekunden (die Uhrzeit läuft dabei schnell, die Dauer steht in der Anzeige).
  * statisch: Ebenen (Spur, Lifte, Pfeile), die beim Abspielen ausgeblendet werden; nur die gezogene Spur bleibt.
  * @return {{stop: function}}
  */
 function wiedergabeEinbauen(karte, z, statisch) {
   const n = z.t.length;
+  // Länge jeder langen Pause in echten Sekunden (für alle ihre Punkte)
+  const pauseSek = new Array(n).fill(0);
+  for (let i = 0; i < n - 1;) {
+    if (z.st[i] !== 3) { i++; continue; }
+    let j = i;
+    while (j < n - 1 && z.st[j] === 3) j++;
+    const dauer = z.t[j] - z.t[i];
+    for (let k = i; k <= j; k++) pauseSek[k] = dauer;
+    i = j;
+  }
   const U = [0];
-  for (let i = 0; i < n - 1; i++) U.push(U[i] + (z.t[i + 1] - z.t[i]) * (WG_GEWICHT[z.st[i]] === undefined ? 1 : WG_GEWICHT[z.st[i]]));
+  for (let i = 0; i < n - 1; i++) {
+    const dt = z.t[i + 1] - z.t[i];
+    U.push(U[i] + (z.st[i] === 3 ? (pauseSek[i] > 0 ? WG_PAUSE_U * dt / pauseSek[i] : 0) : dt * (WG_GEWICHT[z.st[i]] === undefined ? 1 : WG_GEWICHT[z.st[i]])));
+  }
   const umax = U[n - 1];
   // Läufe gleicher Art (Skifahren / Lift) für die gezogene Spur
   const laeufe = [];
@@ -871,7 +888,6 @@ function wiedergabeEinbauen(karte, z, statisch) {
   let folgen = true;
   let letzt = 0;
   let aktIndex = -1;
-  let notiz = null;
   let stopp = false;
 
   const skiLinie = L.polyline([], { color: SKI_FARBE_ABFAHRT, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(karte);
@@ -940,11 +956,6 @@ function wiedergabeEinbauen(karte, z, statisch) {
     const zeit = z.t[i] + (z.t[j] - z.t[i]) * f;
     kopf.setLatLng([la, lo]);
     if (i !== aktIndex) {
-      if (!vonRegler && aktIndex >= 0 && i > aktIndex) {
-        let weg = 0;
-        for (let k = aktIndex; k < i; k++) if (z.st[k] === 3) weg += z.t[k + 1] - z.t[k];
-        if (weg > 0) notiz = { text: 'Pause von ' + Math.round(weg / 60) + ' min übersprungen', bis: Date.now() + 4000 };
-      }
       aktIndex = i;
       spurZeichnen(i);
     }
@@ -955,8 +966,7 @@ function wiedergabeEinbauen(karte, z, statisch) {
     const dt = z.t[b] - z.t[a];
     const v = dt > 0 ? wgMeter(z.la[a], z.lo[a], z.la[b], z.lo[b]) / dt * 3.6 : 0;
     const zustand = ['Skifahren', 'Lift', 'Pause', 'Pause'][z.st[i]] || '';
-    let text = zustand + (hatHoehe ? ' · ' + Math.round(z.h[i]) + ' m' : '');
-    if (notiz && Date.now() < notiz.bis) text = notiz.text + ' · ' + text;
+    let text = z.st[i] === 3 ? 'Pause ' + Math.round(pauseSek[i] / 60) + ' min' : zustand + (hatHoehe ? ' · ' + Math.round(z.h[i]) + ' m' : '');
     info.textContent = text;
     zeitAnzeige.textContent = skiUhrzeit(zeit);
     kmhAnzeige.textContent = (z.st[i] >= 2 ? 0 : Math.round(v)) + ' km/h';
@@ -967,7 +977,8 @@ function wiedergabeEinbauen(karte, z, statisch) {
     if (stopp || !spielt) return;
     const dt = Math.min(0.2, (ts - letzt) / 1000);
     letzt = ts;
-    u = Math.min(umax, u + dt * tempo);
+    const rate = z.st[indexBei(u)] === 3 ? WG_PAUSE_U / WG_PAUSE_S : tempo;   // lange Pause: feste kurze Dauer
+    u = Math.min(umax, u + dt * rate);
     anzeigen(false);
     if (u >= umax) { statischZeigen(true); spielt = false; knopf.textContent = '▶'; return; }
     requestAnimationFrame(schritt);
@@ -1099,7 +1110,7 @@ async function detailKarteNachZeichnen(id) {
     const zeilen = [];
     if (lifte.length) zeilen.push('Orange gestrichelt: Lifte (' + lifte.length + ' Fahrten).');
     zeilen.push('Pfeile zeigen die Fahrtrichtung.');
-    if (zeitspur) zeilen.push('Wiedergabe: Lift 3× so schnell wie Skifahren, lange Pausen werden übersprungen.');
+    if (zeitspur) zeilen.push('Wiedergabe: Lift 3× so schnell wie Skifahren, lange Pausen dauern nur wenige Sekunden.');
     if (spur.entferntKm >= 0.1) zeilen.push('Bereinigt: ' + km(spur.entferntKm) + ' mit unrealistischem Tempo oder GPS-Sprüngen ausgeblendet (z. B. Zug).');
     if (hinweis) hinweis.textContent = zeilen.join(' ');
   } catch (e) {

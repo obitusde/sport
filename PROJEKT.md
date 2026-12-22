@@ -1,6 +1,6 @@
 # PROJEKT.md – Sport-Tracker (Arbeitstitel „sport")
 
-Version: 0.31.1 (2026-12-22) – v0.31 Skitag abspielen (Test), Pfeile statt Nummern
+Version: 0.31.2 (2026-12-22) – v0.31 Skitag abspielen (Test), Pfeile statt Nummern
 
 Dieses Dokument ist die Grundlage für die Entwicklung mit Claude Code. Es beschreibt Ziele, Architektur, Arbeitsweise und Fahrplan. Claude Code liest es vor jeder Arbeit und hält es aktuell.
 
@@ -505,6 +505,7 @@ Für v0.5: nichts einzurichten. Optional `webAppTesten` ausführen: loggt, wie v
 
 | Version | Datum | Änderung |
 |---|---|---|
+| 0.31.2 | 2026-12-22 | `docs/karte.js` 0.31.2 (Testtag 20.12., Server unverändert): Tempo 40×, 80×, 120×. Lange Pausen (ab 20 min) werden nicht mehr übersprungen, sondern dauern in der Wiedergabe höchstens 5 s; die Uhrzeit läuft dabei schnell, die Anzeige zeigt „Pause n min“. Test: Pause 43 min dauerte 4,8 s, Pause 58 min 5,0 s bei 120× |
 | 0.31.1 | 2026-12-22 | `docs/karte.js` 0.31.1 (nur Oberfläche, Testtag 20.12. wie gehabt; Server unverändert): Tempo nur noch 40× und 80× (Voreinstellung 40×; so verstanden: „Nur 40x und 80x“), kleinere Knöpfe, Uhrzeit und km/h groß neben dem Abspielknopf, Knopf „Folgen“ immer sichtbar (dunkel = Karte folgt, hell = Karte frei; Ziehen der Karte schaltet aus, Tippen wieder ein), beim Abspielen werden Spur, Lifte und Richtungspfeile ausgeblendet und nur die gezogene Spur bleibt, beim Anhalten wieder eingeblendet. Test mit Screenshot (Handygröße) ohne Fehler |
 | 0.31.0 | 2026-12-22 | v0.31 Wiedergabe des Skitags (Test für den neuesten Skitag, nach Freigabe durch Christof): `gas/Ski.gs` 0.31.0: neue Spalte „zeitspur“ (Spur alle 5 s mit Zeit, Höhe und Zustand Ski/Lift/Pause/lange Pause, ca. 21 KB je Skitag, Grenze 45 KB), Testlauf `skiZeitspurTest` nur für den neuesten Skitag (SKI_VERSION bleibt 11, alle anderen Tage folgen mit Version 12 nach Freigabe). `gas/WebApp.gs` 0.31.0: Wartung „Zeitspur Testtag“, Aktion spur liefert zeitspur. `docs/karte.js` 0.31.0: Bedienleiste in der Karte (Abspielen, Zeitleiste, Tempo 2×/5×/10×/20×/40×, Folgen), gelber Punkt mit Spur in Lila (Skifahren) und Orange (Lift), Karte folgt in der gewählten Zoomstufe, Ziehen der Karte beendet das Folgen (Knopf „Folgen“), Lift und kurze Pausen 3× so schnell wie Skifahren, Pausen ab 20 min werden übersprungen. Nummern entfernt; Richtungspfeile in festem Bildschirmabstand (150 px) auf allen Spuren der Detailkarte (Ebene „Richtungspfeile“). Test mit Screenshot (Handygröße, echte Kacheln): Wiedergabe läuft, Punkt und Karte folgen, keine Fehler. `docs/app.js` 0.31.0: Wartungsknopf „Zeitspur Testtag“. Danach „Zeitspur Testtag“ tippen |
 | 0.30.1 | 2026-12-22 | `docs/karte.js` 0.30.1: Fehler in 0.30.0: meine Hilfsfunktion `uhrzeit` überschrieb die gleichnamige Funktion aus `app.js` (alle Skikarten zeigten „d.getHours is not a function“). Umbenannt in `skiUhrzeit`; alle neuen Funktionen der Skikarte heißen jetzt mit Präfix ski und kollidieren mit nichts. Gefunden durch Christof-Screenshot; mein Test lud nur die Karten-Funktionen ohne app.js und konnte das nicht zeigen |
