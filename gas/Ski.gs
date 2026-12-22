@@ -1,6 +1,7 @@
 /**
  * Ski.gs – Lifte, Abfahrten und Pausen aus der GPS-Spur eines Skitags erkennen
- * Version: 0.29.3 (2026-12-22)
+ * Version: 0.29.4 (2026-12-22)
+ * Ab 0.29.4 (Version 10): Seilbahnen (schnell und steil bergauf, bis 14 m/s bei Steigung ab 1 m/s) werden als Lift erkannt; vorher galt für Lifte höchstens 7,5 m/s.
  * Ab 0.29.3 (Version 9): Ein Lift mit Gefälle (Höhe vorhanden) bleibt nur Lift (Gondel talwärts), wenn er sehr gleichmässig (CV ≤ 0.22) und gerade (≥ 0.98) ist; sonst Abfahrt (Ziehweg neben dem Lift).
  * Ab 0.29.2 (Version 8): Kurze Aufstiege (Tellerlift) zählen schon ab 25 s (vorher 60 s), wenn das Tempo nicht über 6,5 m/s steigt (sonst Schwung über eine Kuppe).
  * Ab 0.29.0 (Version 7): Höhe (4. Wert der Punkte aus der FIT-Datei, wenn vorhanden): Bergauf im Lifttempo ist Lift (auch ab 60 s und bei
@@ -68,6 +69,8 @@ const SKI_STEIG_MIN_S = 25;      // Aufstieg per Lift zählt schon ab dieser Dau
 const SKI_BERGAB_MS = -0.3;      // Lift mit Gefälle ab diesem Wert (m/s) muss sehr gleichmässig und gerade sein, sonst Abfahrt
 const SKI_BERGAB_CV = 0.22;
 const SKI_BERGAB_GERADE = 0.98;
+const SKI_STEIG_V_MAX = 14;      // Seilbahn: bei starker Steigung (unten) darf der Aufstieg bis zu diesem Tempo (m/s) gehen
+const SKI_STEIG_SCHNELL_MS = 1.0; // Steigung (m/s), ab der das höhere Tempo gilt (Skifahrer steigen nicht so schnell bergauf)
 const SKI_STEIG_KURZ_VMAX = 6.5; // Kurze Aufstiege (< LIFT_MIN_S): Höchsttempo (m/s, 2,5-s-Mittel); schneller ist Schwung über eine Kuppe, kein Lift
 const SKI_HALT_MS = 0.5;         // langsamer als das gilt als Halt (zählt nicht für die Gleichmässigkeit)
 const SKI_WEICH_S = 60;          // so weit wächst ein sicherer Lift an jedem Ende
@@ -79,7 +82,7 @@ const SKI_WEICH_FENSTER_S = 8;      // kurzes Fenster fürs Wachsen: näher an d
 const SKI_ABFAHRT_MIN_S = 120;   // eine Abfahrt dauert mindestens so lange …
 const SKI_ABFAHRT_MIN_KMH = 12;  // … und ist im Schnitt mindestens so schnell (sonst Flachstück/Schieben)
 const SKI_TEMPO_MAX_MS = 35;     // schneller (126 km/h) von Punkt zu Punkt ist ein GPS-Sprung
-const SKI_VERSION = 9;
+const SKI_VERSION = 10;
 const SKI_LIFT_TOLERANZ_M = 15;  // Vereinfachung des Lift-Wegs (Zellgrenze 50000 Zeichen)
 const BLATT_SKI = 'Ski';
 const SKI_SPALTEN = ['activityId', 'start', 'status', 'ski_min', 'lift_min', 'pause_min', 'abfahrten', 'lifte',
@@ -113,6 +116,8 @@ const SKI_STANDARD = {
   STEIG_GERADE: SKI_STEIG_GERADE,
   STEIG_MIN_S: SKI_STEIG_MIN_S,
   STEIG_KURZ_VMAX: SKI_STEIG_KURZ_VMAX,
+  STEIG_V_MAX: SKI_STEIG_V_MAX,
+  STEIG_SCHNELL_MS: SKI_STEIG_SCHNELL_MS,
   BERGAB_MS: SKI_BERGAB_MS,
   BERGAB_CV: SKI_BERGAB_CV,
   BERGAB_GERADE: SKI_BERGAB_GERADE,
@@ -222,7 +227,8 @@ function skiAnalysieren_(rohPunkte, opt) {
       const D = sumD[hi] - sumD[lo];
       const v = D / T;
       const gerade = D > 0 ? spurAbstand_(p[lo], p[hi]) / D : 0;
-      if ((hoehe[hi] - hoehe[lo]) / dt >= P.STEIG_MS && v >= P.STEIG_V_MIN && v <= P.LIFT_MAX_MS && gerade >= P.STEIG_GERADE) m.art[i] = 'lift';
+      if ((hoehe[hi] - hoehe[lo]) / dt >= P.STEIG_MS && v >= P.STEIG_V_MIN && gerade >= P.STEIG_GERADE &&
+          (v <= P.LIFT_MAX_MS || (v <= P.STEIG_V_MAX && (hoehe[hi] - hoehe[lo]) / dt >= P.STEIG_SCHNELL_MS))) m.art[i] = 'lift';
     }
   }
 
